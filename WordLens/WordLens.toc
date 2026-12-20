@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: WordLens
+## Notes: Hold Alt to translate and collect words. /wl
+## Version: 0.2.0
+## SavedVariablesPerCharacter: WordLensDB
+Lexicon.lua
+WordLens.lua
