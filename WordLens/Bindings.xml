@@ -1,0 +1,8 @@
+<Bindings>
+	<Binding name="WORDLENS_SAVE" header="WORDLENS" category="ADDONS">
+		WordLens_SaveHovered()
+	</Binding>
+	<Binding name="WORDLENS_BOOK" category="ADDONS">
+		WordLens_ToggleBook()
+	</Binding>
+</Bindings>
