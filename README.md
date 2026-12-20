@@ -12,7 +12,7 @@
 
 ## Установка
 
-[Скачать последнюю версию](https://github.com/Simplepres/WordLens/releases/latest), распаковать папку `WordLens` в `World of Warcraft/_forever_/Interface/AddOns` и **полностью перезапустить игру**: новые файлы `/reload` не загружает.
+[Скачать WordLens 0.6.0](https://github.com/Simplepres/WordLens/archive/refs/heads/main.zip) (архив ветки main), из него скопировать папку `WordLens` в `World of Warcraft/_forever_/Interface/AddOns` и **полностью перезапустить игру**: новые файлы `/reload` не загружает. Раздел [Releases](https://github.com/Simplepres/WordLens/releases) пока содержит только старую 0.2.0.
 
 ## English
 
