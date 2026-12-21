@@ -1735,6 +1735,19 @@ local function save(p)
  return #db.words,true
 end
 local function words(p) local v=split(p.row); return v[p.from],v[p.to] end
+-- Practice in the pair you chose (settings / onboarding): a row has all three languages, so a word
+-- saved as EN -> RU is asked as FR -> RU once you learn French. If the row lacks a language, the
+-- word's own pair is kept.
+function L.view(p)
+ local v=split(p.row)
+ local src,tgt=sourceLang(),db.target
+ local from,to=p.from,p.to
+ local function has(l) return v[l] and v[l]~='' end
+ if src~=tgt and has(src) and has(tgt) then from,to=src,tgt
+ elseif has(tgt) and tgt~=from then to=tgt end
+ if from==p.from and to==p.to then return p end
+ return setmetatable({from=from,to=to},{__index=p})
+end
 local function dueCount()
  local n,now=0,time()
  for _,w in ipairs(db.words) do if (w.due or 0)<=now then n=n+1 end end
@@ -1916,6 +1929,7 @@ end
 -- What is asked and what is answered, by direction.
 -- What is asked and what is answered, by direction. French nouns come with their article.
 local function sides(p)
+ p=L.view(p)
  local a,t=words(p)
  local from,to=p.from,p.to
  if practice.reverse then a,t,from,to=t,a,to,from end
@@ -2077,7 +2091,7 @@ local function newQuestion()
  local opts,avoid={right},{[fold(right)]=true}
  local pool={}
  for j,w in ipairs(db.words) do
-  if j~=i and w.from==p.from and w.to==p.to then local _,t=sides(w); pool[#pool+1]=t end
+  if j~=i then local _,t,_,wto=sides(w); local _,_,_,pto=sides(p); if wto==pto then pool[#pool+1]=t end end
  end
  for k=#pool,2,-1 do local j=math.random(k); pool[k],pool[j]=pool[j],pool[k] end
  for _,t in ipairs(pool) do if #opts<4 and not avoid[fold(t)] then opts[#opts+1]=t; avoid[fold(t)]=true end end
@@ -2624,6 +2638,7 @@ local function mark(text,word,color)
  return text:sub(1,s-1)..color..text:sub(s,e)..'|r'..text:sub(e+1)
 end
 function L.usage(p)
+ p=L.view(p)
  local a,t=words(p)
  if not a then return end
  local src,tr,own
@@ -2868,6 +2883,7 @@ end
 -- Every meaning we know for a saved word: its translation (all parts), other rows of the
 -- lexicon, aligned translations and Wiktionary. Typing any of them counts.
 function L.meanings(p)
+ p=L.view(p)
  local a,t=words(p)
  local out,seen={},{}
  local function add(v)
@@ -3184,7 +3200,7 @@ for i=1,5 do
  ob.opts[i]=b
 end
 ob.dots={}
-for i=1,5 do local t=ob:CreateTexture(nil,'ARTWORK'); t:SetTexture(MEDIA..'Dot.tga'); t:SetSize(7,7); t:SetPoint('BOTTOM',ob,'BOTTOM',(i-3)*14,30); ob.dots[i]=t end
+for i=1,5 do local t=ob:CreateTexture(nil,'ARTWORK'); t:SetTexture(MEDIA..'Dot.tga'); t:SetSize(7,7); t:SetPoint('BOTTOM',ob,'BOTTOM',(i-3)*14,76); ob.dots[i]=t end
 local back=button(ob,24,OH-60,100,32,'Назад',function() ob.i=math.max(1,ob.i-1); L.onbDraw() end); back.kind='ghost'; L.iconize(back,'prev')
 local nextB=button(ob,OW-24-140,OH-60,140,32,'Дальше',function()
  if ob.i<5 then ob.i=ob.i+1; L.onbDraw() else db.onboarded=true; ob:Hide(); if db.miniOn then L.toggleMini(true) end end
@@ -3277,7 +3293,7 @@ refresh=function()
  local s=db.stats
  stats:SetText('')
  if n>0 then
-  local p=db.words[math.max(1,math.min(practice.cursor,n))]
+  local p=L.view(db.words[math.max(1,math.min(practice.cursor,n))])
   dirB.label:SetText(practice.reverse and (langs[p.to]..' → '..langs[p.from]) or (langs[p.from]..' → '..langs[p.to]))
  end
  dirB:SetShown(n>0 and mode~='gender' and mode~='verbs')
