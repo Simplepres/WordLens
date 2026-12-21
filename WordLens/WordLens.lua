@@ -1628,20 +1628,24 @@ local function paintButton(b)
   fill={g[1]*k,g[2]*k,g[3]*k,1}; c={.93,1,.95}
  elseif b.mark then fill={b.mark[1]*.28+.06,b.mark[2]*.28+.06,b.mark[3]*.28+.06,1}
  elseif b.on then fill={C.accent[1]*.32+.06,C.accent[2]*.32+.06,C.accent[3]*.32+.07,1}
+ elseif b.kind=='ghost' then fill=b.hover and {1,1,1,.12} or nil
  elseif b.hover then fill=C.hover end
  if fill then b.fill:color(fill[1],fill[2],fill[3],fill[4]) else b.fill:color(0,0,0,0) end
  b.edge:color(0,0,0,0)
  b.label:SetTextColor(c[1],c[2],c[3])
  local ic=b.icon
  if ic then
-  ic:SetVertexColor(c[1],c[2],c[3],b.on and 1 or .85); ic:ClearAllPoints()
+  ic:SetVertexColor(c[1],c[2],c[3],(b.kind=='ghost' and not b.hover and not b.on) and .5 or (b.on and 1 or .85)); ic:ClearAllPoints()
   local text=b.label:GetText() or ''
   if b.iconOnly or text=='' then ic:SetPoint('CENTER')
+  elseif b.leftAlign then
+   -- menus and dropdowns: icon and label from the left edge
+   ic:SetPoint('LEFT',b,'LEFT',9,0); b.label:ClearAllPoints(); b.label:SetPoint('LEFT',b,'LEFT',25,0); b.label:SetJustifyH('LEFT')
   else
    -- icon + label as one centred group
    local w=math.min(b.label:GetStringWidth(),b:GetWidth()-34)
-   b.label:ClearAllPoints(); b.label:SetPoint('LEFT',b,'CENTER',-w/2+11,0); b.label:SetWidth(w+2)
-   ic:SetPoint('RIGHT',b.label,'LEFT',-6,0)
+   b.label:ClearAllPoints(); b.label:SetPoint('LEFT',b,'CENTER',-w/2+8,0); b.label:SetWidth(w+2)
+   ic:SetPoint('RIGHT',b.label,'LEFT',-5,0)
   end
  end
 end
@@ -1807,7 +1811,7 @@ book.hero:SetPoint('TOPLEFT',0,0); book.hero:SetPoint('TOPRIGHT',0,0); book.hero
 local heading=fontString(book,17,C.text,nil,true); heading:SetPoint('TOPLEFT',24,-20); heading:SetText('WordLens')
 heading:SetShadowColor(0,0,0,.8); heading:SetShadowOffset(1,-1)
 local sub=fontString(book,12,C.sub); sub:SetPoint('TOPLEFT',24,-42); sub:SetWidth(W-80)
-local closeB=button(book,W-48,16,28,28,'×',function() book:Hide() end)
+local closeB=button(book,W-48,16,28,28,'×',function() book:Hide() end); closeB.kind='ghost'
 local pages,tabs={},{}
 local pageID=1
 for i=1,4 do pages[i]=CreateFrame('Frame',nil,book); pages[i]:SetAllPoints(book) end
@@ -2243,7 +2247,7 @@ do -- icons, celebrations, mini window, flights (kept in a block: the main chunk
 local ICONS=MEDIA..'Icons\\'
 local function iconize(b,name,only)
  if not b then return end
- if not b.icon then b.icon=b:CreateTexture(nil,'OVERLAY'); b.icon:SetSize(16,16) end
+ if not b.icon then b.icon=b:CreateTexture(nil,'OVERLAY'); b.icon:SetSize(11,11) end
  b.icon:SetTexture(ICONS..name..'.tga'); b.iconOnly=only
  if only then b.label:SetText('') end
  paintButton(b)
@@ -2282,7 +2286,7 @@ end
 L.segmented=segmented
 segmented(book,20,62,W-40,34,{tabs[1],tabs[2],tabs[3]})
 -- settings: a gear in the header instead of a fourth tab
-tabs[4]:ClearAllPoints(); tabs[4]:SetPoint('TOPLEFT',W-116,-16); tabs[4]:SetSize(28,28); tabs[4].tip='Настройки'; iconize(tabs[4],'settings',true)
+tabs[4]:ClearAllPoints(); tabs[4]:SetPoint('TOPLEFT',W-116,-16); tabs[4]:SetSize(28,28); tabs[4].tip='Настройки'; tabs[4].kind='ghost'; iconize(tabs[4],'settings',true)
 local modeCloze=button(practice,0,0,10,10,'Пропуск',function() setMode('cloze') end); iconize(modeCloze,'cloze')
 modeCloze.tip='Пропуск: вставь слово в предложение из игры'; practice.modeCloze=modeCloze
 modeCards.label:SetText('Карты'); modeGender.label:SetText('Род'); practice.modeVerbs.label:SetText('Глаголы')
@@ -2605,68 +2609,191 @@ function L.usage(p)
  if not src then return end
  return mark(src,a,'|cffbfb5ff'),mark(tr,t,'|cffd9d4ff'),own
 end
-local MW=340
-local mini=panel(MW,156); mini:SetFrameStrata('MEDIUM'); mini:EnableMouse(true); mini:SetMovable(true); mini:SetClampedToScreen(true)
+local MW=300
+local mini=panel(MW,134); mini:SetFrameStrata('MEDIUM'); mini:EnableMouse(true); mini:SetMovable(true); mini:SetClampedToScreen(true)
 mini:RegisterForDrag('LeftButton'); own[mini]=true
 mini:SetScript('OnDragStart',mini.StartMoving)
 mini:SetScript('OnDragStop',function(f) f:StopMovingOrSizing(); local p,_,rp,x,y=f:GetPoint(); db.miniPos={p,rp,x,y} end)
+-- a little see-through, like the game's own panels: it should sit in the HUD, not over it
+function L.skinMini()
+ skinPanel(mini); mini.fill:color(C.panel[1],C.panel[2],C.panel[3],.84); mini.edge:color(1,1,1,.06); mini.shade:color(0,0,0,.35)
+ mini.hero:SetAlpha(.85)
+end
 mini.hero=mini:CreateTexture(nil,'BACKGROUND',nil,-6); mini.hero:SetTexture(MEDIA..'Hero.tga')
-mini.hero:SetTexCoord(0,1,0,(100*512/MW)/256)  -- full width: the picture's own rounded corners fit the window
-mini.hero:SetPoint('TOPLEFT',0,0); mini.hero:SetPoint('TOPRIGHT',0,0); mini.hero:SetHeight(100)
+mini.hero:SetTexCoord(0,1,0,(86*512/MW)/256)  -- full width: the picture's own rounded corners fit the window
+mini.hero:SetPoint('TOPLEFT',0,0); mini.hero:SetPoint('TOPRIGHT',0,0); mini.hero:SetHeight(86)
 mini.fade=mini:CreateTexture(nil,'BACKGROUND',nil,-5); mini.fade:SetTexture(MEDIA..'Fade.tga')
-mini.fade:SetPoint('BOTTOMLEFT',mini.hero,'BOTTOMLEFT',0,0); mini.fade:SetPoint('BOTTOMRIGHT',mini.hero,'BOTTOMRIGHT',0,0); mini.fade:SetHeight(46)
+mini.fade:SetPoint('BOTTOMLEFT',mini.hero,'BOTTOMLEFT',0,0); mini.fade:SetPoint('BOTTOMRIGHT',mini.hero,'BOTTOMRIGHT',0,0); mini.fade:SetHeight(40)
 mini.fade:SetVertexColor(C.panel[1],C.panel[2],C.panel[3],1)
 mini.mode=nil
-local miniModes={}
-local function setMiniMode(m) db.miniMode=m; mini.mode=m; mini.shown=false; mini.q=nil; L.refreshMini() end
-miniModes.cards=button(mini,0,0,10,10,'',function() setMiniMode('cards') end); iconize(miniModes.cards,'cards',true); miniModes.cards.tip='Карточки: вспомни перевод'
-miniModes.test=button(mini,0,0,10,10,'',function() setMiniMode('test') end); iconize(miniModes.test,'choice',true); miniModes.test.tip='Выбор: один из четырёх'
-miniModes.dict=button(mini,0,0,10,10,'',function() setMiniMode('dict') end); iconize(miniModes.dict,'book',true); miniModes.dict.tip='Словарь: просто листай'
-segmented(mini,10,10,120,30,{miniModes.cards,miniModes.test,miniModes.dict})
-local miniDir=button(mini,136,13,74,24,'',function() practice.reverse=not practice.reverse; mini.shown=false; mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end end)
-miniDir.tip='Направление перевода'; miniDir.label:SetFont(FONT_MEDIUM,11,'')
-local miniOpen=button(mini,MW-66,13,26,24,'',function() open(2) end); iconize(miniOpen,'expand',true); miniOpen.tip='Открыть большое окно'
-local miniClose=button(mini,MW-36,13,26,24,'',function() L.toggleMini(false) end); iconize(miniClose,'close',true); miniClose.tip='Убрать мини-окно'
-mini.word=fontString(mini,19,C.text,'CENTER',true); mini.word:SetPoint('TOPLEFT',14,-50); mini.word:SetPoint('TOPRIGHT',-14,-50); mini.word:SetWordWrap(false)
+-- how to go over the words: a small menu on the mode's name
+local MODES={{'cards','Карты','cards','Помнишь перевод?'},{'test','Выбор','choice','Один из четырёх'},
+ {'type','Впиши','type','Напиши перевод'},{'dict','Словарь','book','Просто листай'}}
+local modeB=button(mini,8,9,100,22,'',function() L.miniMenu() end); modeB.label:SetFont(FONT_MEDIUM,11,''); modeB.leftAlign=true; modeB.label:SetWidth(56)
+modeB.chev=modeB:CreateTexture(nil,'OVERLAY'); modeB.chev:SetSize(9,9); modeB.chev:SetPoint('RIGHT',-7,0); modeB.chev:SetTexture(MEDIA..'Icons\\down.tga')
+modeB.tip='Как повторять'
+local menu=CreateFrame('Frame',nil,mini); menu:SetFrameStrata('DIALOG'); menu:SetSize(176,4+#MODES*26+4); menu:SetPoint('TOPLEFT',modeB,'BOTTOMLEFT',0,-4)
+menu.fill=nineSlice(menu,'FillSmall.tga',32,8,0,'BACKGROUND',0); menu.shade=nineSlice(menu,'Shadow.tga',64,24,10,'BACKGROUND',-1)
+menu:EnableMouse(true); menu:Hide()
+menu.items={}
+local function setMiniMode(m) db.miniMode=m; mini.mode=m; mini.shown=false; mini.q=nil; mini.tq=nil; menu:Hide(); L.refreshMini() end
+for i,md in ipairs(MODES) do
+ local b=button(menu,4,4+(i-1)*26,168,24,md[2],function() setMiniMode(md[1]) end)
+ b.leftAlign=true; iconize(b,md[3]); b.label:SetFont(FONT_MEDIUM,12,''); b.label:SetWidth(70)
+ b.sub=fontString(b,10,C.faint,'RIGHT'); b.sub:SetPoint('RIGHT',-8,0); b.sub:SetText(md[4])
+ b.mode=md[1]; menu.items[i]=b
+end
+function L.miniMenu()
+ if menu:IsShown() then menu:Hide() return end
+ menu.fill:color(.09,.086,.083,.98); menu.shade:color(0,0,0,.5)
+ for _,b in ipairs(menu.items) do
+  setOn(b,b.mode==mini.mode)
+ end
+ menu:Show()
+end
+mini:HookScript('OnHide',function() menu:Hide() end)
+local miniDir=button(mini,114,10,58,20,'',function() practice.reverse=not practice.reverse; mini.shown=false; mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end end)
+miniDir.tip='Направление перевода'; miniDir.label:SetFont(FONT_MEDIUM,10,'')
+local miniOpen=button(mini,MW-54,9,22,22,'',function() open(2) end); iconize(miniOpen,'expand',true); miniOpen.tip='Открыть большое окно'; miniOpen.kind='ghost'
+local miniClose=button(mini,MW-30,9,22,22,'',function() L.toggleMini(false) end); iconize(miniClose,'close',true); miniClose.tip='Убрать мини-окно'; miniClose.kind='ghost'
+mini.word=fontString(mini,17,C.text,'CENTER',true); mini.word:SetPoint('TOPLEFT',30,-38); mini.word:SetPoint('TOPRIGHT',-30,-38); mini.word:SetWordWrap(false)
 mini.word:SetShadowColor(0,0,0,.85); mini.word:SetShadowOffset(1,-1)
-mini.hint=fontString(mini,13,C.sub,'CENTER'); mini.hint:SetPoint('TOPLEFT',14,-76); mini.hint:SetPoint('TOPRIGHT',-14,-76); mini.hint:SetWordWrap(false)
+-- the speaker sits right after the word
+local miniSpeak=button(mini,0,0,20,20,'',function()
+ local p=mini.cursor and db.words[mini.cursor]
+ if p then local _,_,from,_,a=sides(p); L.speak(a,from) end
+end)
+iconize(miniSpeak,'speak',true); miniSpeak.tip='Произнести'; miniSpeak.kind='ghost'
+mini.hint=fontString(mini,13,C.sub,'CENTER'); mini.hint:SetPoint('TOPLEFT',14,-62); mini.hint:SetPoint('TOPRIGHT',-14,-62); mini.hint:SetWordWrap(false)
 mini.hint:SetShadowColor(0,0,0,.85); mini.hint:SetShadowOffset(1,-1)
+-- the translation under frosted glass: the text is smeared (copies with small offsets),
+-- you see its length, not its letters; a click shows it
+local rv=CreateFrame('Button',nil,mini); rv:SetHeight(22); rv:SetPoint('TOP',mini,'TOP',0,-60)
+rv.fill=nineSlice(rv,'FillSmall.tga',32,8,0,'BACKGROUND',0)
+rv.icon=rv:CreateTexture(nil,'OVERLAY'); rv.icon:SetSize(11,11); rv.icon:SetPoint('LEFT',9,0); rv.icon:SetTexture(MEDIA..'Icons\\show.tga')
+rv.smear={}
+for i,o in ipairs({{0,0},{-1.6,0},{1.6,0},{0,1.3},{0,-1.3},{-1,1},{1,-1}}) do
+ local fs=fontString(rv,13,C.accentText,'LEFT'); fs:SetPoint('LEFT',26+o[1],o[2]); rv.smear[i]=fs
+end
+rv:SetScript('OnClick',function() mini.shown=true; L.refreshMini() end)
+rv:SetScript('OnEnter',function(f) f.hover=true; L.paintReveal() end)
+rv:SetScript('OnLeave',function(f) f.hover=false; L.paintReveal() end)
+function L.paintReveal()
+ rv.fill:color(1,1,1,rv.hover and .11 or .06)
+ local c=rv.hover and C.text or C.faint; rv.icon:SetVertexColor(c[1],c[2],c[3])
+ for i,fs in ipairs(rv.smear) do fs:SetAlpha(i==1 and .10 or .07) end
+end
+L.paintReveal(); rv:Hide()
 -- today's progress: done / (done + still due)
-mini.bar=CreateFrame('Frame',nil,mini); mini.bar:SetPoint('TOPLEFT',14,-100); mini.bar:SetSize(MW-28-54,4)
+mini.bar=CreateFrame('Frame',nil,mini); mini.bar:SetPoint('TOPLEFT',14,-88); mini.bar:SetSize(MW-28-46,3)
 mini.bar.bg=mini.bar:CreateTexture(nil,'ARTWORK'); mini.bar.bg:SetAllPoints(); mini.bar.bg:SetColorTexture(1,1,1,.08)
-mini.bar.fg=mini.bar:CreateTexture(nil,'OVERLAY'); mini.bar.fg:SetPoint('TOPLEFT'); mini.bar.fg:SetHeight(4); mini.bar.fg:SetColorTexture(C.good[1],C.good[2],C.good[3],.9)
-mini.left=fontString(mini,11,C.faint,'RIGHT'); mini.left:SetPoint('LEFT',mini.bar,'RIGHT',8,0); mini.left:SetWidth(46)
-local BY=112
-local miniFlip=button(mini,14,BY,MW-28,32,'Показать перевод',function() mini.shown=true; L.refreshMini() end); iconize(miniFlip,'show')
-local miniNo=button(mini,14,BY,(MW-34)/2,32,'Не помню',function() L.miniGrade(false) end); iconize(miniNo,'no')
-local miniYes=button(mini,20+(MW-34)/2,BY,(MW-34)/2,32,'Помню',function() L.miniGrade(true) end); miniYes.kind='good'; iconize(miniYes,'yes')
-local miniPrev=button(mini,14,BY,(MW-34)/2,32,'Назад',function() mini.cursor=(mini.cursor-2)%#db.words+1; L.refreshMini() end); iconize(miniPrev,'prev')
-local miniNext=button(mini,20+(MW-34)/2,BY,(MW-34)/2,32,'Дальше',function() mini.cursor=mini.cursor%#db.words+1; L.refreshMini() end); iconize(miniNext,'next')
+mini.bar.fg=mini.bar:CreateTexture(nil,'OVERLAY'); mini.bar.fg:SetPoint('TOPLEFT'); mini.bar.fg:SetHeight(3); mini.bar.fg:SetColorTexture(C.good[1],C.good[2],C.good[3],.9)
+mini.left=fontString(mini,10,C.faint,'RIGHT'); mini.left:SetPoint('LEFT',mini.bar,'RIGHT',6,0); mini.left:SetWidth(40)
+local BY=98
+local BH=28
+local half=(MW-34)/2
+local miniNo=button(mini,14,BY,half,BH,'Не помню',function() L.miniGrade(false) end); iconize(miniNo,'no')
+local miniYes=button(mini,20+half,BY,half,BH,'Помню',function() L.miniGrade(true) end); miniYes.kind='good'; iconize(miniYes,'yes')
+local miniPrev=button(mini,14,BY,half,BH,'Назад',function() mini.cursor=(mini.cursor-2)%#db.words+1; L.refreshMini() end); iconize(miniPrev,'prev')
+local miniNext=button(mini,20+half,BY,half,BH,'Дальше',function() mini.cursor=mini.cursor%#db.words+1; L.refreshMini() end); iconize(miniNext,'next')
+for _,b in ipairs({miniNo,miniYes,miniPrev,miniNext}) do b.label:SetFont(FONT_MEDIUM,12,'') end
 local miniOpts={}
 for k=1,4 do
  local col,row=(k-1)%2,math.floor((k-1)/2)
- miniOpts[k]=button(mini,14+col*((MW-34)/2+6),BY+row*38,(MW-34)/2,32,'',function(self) L.miniChoose(self.value) end)
+ miniOpts[k]=button(mini,14+col*(half+6),BY+row*(BH+5),half,BH,'',function(self) L.miniChoose(self.value) end)
+ miniOpts[k].label:SetFont(FONT,12,'')
 end
+-- typing: a rounded field with a round check button inside
+local mi=CreateFrame('EditBox',nil,mini); mi:SetAutoFocus(false); mi:SetPoint('TOPLEFT',14,-BY); mi:SetSize(MW-28,BH+2)
+mi:SetFont(FONT,14,''); mi:SetTextInsets(14,38,0,0); mi:SetTextColor(C.text[1],C.text[2],C.text[3]); own[mi]=true
+mi.pill=nineSlice(mi,'FillSmall.tga',32,8,0,'BACKGROUND',-6); mi.ring=nineSlice(mi,'LineSmall.tga',32,8,0,'BORDER',-6)
+mi.hint=fontString(mi,12,C.faint); mi.hint:SetPoint('LEFT',14,0); mi.hint:SetText('Впиши перевод')
+mi.go=button(mi,0,0,24,24,'',function() L.miniType(mi:GetText()) end); mi.go:ClearAllPoints(); mi.go:SetPoint('RIGHT',-3,0)
+mi.go:SetFrameLevel(mi:GetFrameLevel()+2); mi.go.tip='Проверить (Enter)'
+function L.paintMiniInput()
+ local q=mini.tq
+ local c,ring=C.accent,mi:HasFocus() and .85 or 0
+ local fill={0,0,0,.3}
+ if q and q.answered then c=q.ok and C.good or C.bad; ring=.85; fill={c[1]*.16+.05,c[2]*.16+.05,c[3]*.16+.05,.9} end
+ mi.pill:color(fill[1],fill[2],fill[3],fill[4]); mi.ring:color(c[1],c[2],c[3],ring)
+ local t=mi:GetText(); mi.hint:SetShown((t==nil or t=='') and not mi:HasFocus() and not (q and q.answered))
+ mi.go.kind=((t and t~='') or (q and q.answered)) and 'good' or nil
+ iconize(mi.go,(q and q.answered) and 'next' or 'yes',true)
+end
+mi:SetScript('OnEditFocusGained',function() L.paintMiniInput() end)
+mi:SetScript('OnEditFocusLost',function() L.paintMiniInput() end)
+mi:SetScript('OnTextChanged',function() L.paintMiniInput() end)
+mi:SetScript('OnEnterPressed',function(e) L.miniType(e:GetText()) end)
+mi:SetScript('OnEscapePressed',function(e) e:ClearFocus() end)
+mini:HookScript('OnHide',function() mi:ClearFocus() end)
+mini.input=mi
+-- check what was typed (case, ё/е, a final dot do not matter; any of the listed meanings counts)
+function L.miniType(text)
+ local q=mini.tq
+ if not q then return end
+ if q.answered then mini.cursor=pickNext(q.id); mini.tq=nil; mi:SetText(''); L.refreshMini(); return end
+ if not text or text:match('^%s*$') then return end
+ local function norm(x) return (fold(x or ''):gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r',''):gsub('ё','е'):gsub('’',"'"):gsub('%s+',' '):gsub('[%s%.!]+$',''):gsub('^%s+','')) end
+ local typed=norm(text)
+ local ok=false
+ for part in (q.right..','):gmatch('([^,;/]+)[,;/]') do
+  local v=norm(part); local bare=v:gsub("^(l')",''):gsub('^(%a+) ',function(a) if a=='le' or a=='la' or a=='les' or a=='un' or a=='une' or a=='the' or a=='a' or a=='an' then return '' end end)
+  if typed==v or typed==bare then ok=true end
+ end
+ q.answered=text; q.ok=ok
+ grade(q.id,ok); L.feedback(ok,mini.word)
+ L.refreshMini(); if book:IsShown() then refresh() end
+ local had=mi:HasFocus()
+ C_Timer.After(ok and 1.1 or 2.4,function()
+  if mini.tq==q then mini.cursor=pickNext(q.id); mini.tq=nil; mi:SetText(''); L.refreshMini(); if had then mi:SetFocus() end end
+ end)
+end
+local grip=CreateFrame('Button',nil,mini); grip:SetSize(14,14); grip:SetPoint('BOTTOMRIGHT',-3,3); grip:SetFrameLevel(mini:GetFrameLevel()+5)
+grip.tex=grip:CreateTexture(nil,'OVERLAY'); grip.tex:SetAllPoints(); grip.tex:SetTexture(MEDIA..'Grip.tga'); grip.tex:SetVertexColor(1,1,1,.25)
+grip:SetScript('OnEnter',function(g) g.tex:SetVertexColor(1,1,1,.7); GameTooltip:SetOwner(g,'ANCHOR_RIGHT'); GameTooltip:SetText('Потяни, чтобы изменить размер',1,1,1); GameTooltip:Show() end)
+grip:SetScript('OnLeave',function(g) g.tex:SetVertexColor(1,1,1,.25); GameTooltip:Hide() end)
+grip:SetScript('OnMouseDown',function(g)
+ local s=mini:GetScale()
+ local l,t=mini:GetLeft(),mini:GetTop()
+ mini:ClearAllPoints(); mini:SetPoint('TOPLEFT',UIParent,'BOTTOMLEFT',l,t) -- keep the top-left corner in place
+ local cx,cy=GetCursorPosition()
+ g.start={s=s,x=cx,y=cy,w=mini:GetWidth()*s*UIParent:GetEffectiveScale(),h=mini:GetHeight()*s*UIParent:GetEffectiveScale()}
+ g:SetScript('OnUpdate',function()
+  local x,y=GetCursorPosition()
+  local st=g.start
+  -- whichever way you pull further decides how much it grows
+  local k=math.max((st.w+(x-st.x))/st.w,(st.h-(y-st.y))/st.h)
+  local ns=math.max(.7,math.min(1.8,st.s*k))
+  local ll,tt=l*s/ns,t*s/ns
+  mini:SetScale(ns); mini:ClearAllPoints(); mini:SetPoint('TOPLEFT',UIParent,'BOTTOMLEFT',ll,tt)
+ end)
+end)
+grip:SetScript('OnMouseUp',function(g)
+ g:SetScript('OnUpdate',nil)
+ db.miniScale=mini:GetScale()
+ local p,_,rp,x,y=mini:GetPoint(); db.miniPos={p,rp,x,y}
+end)
 mini.cursor=nil; mini.shown=false
 -- the usage inset: a darker card under the buttons, a thin accent line on its left
-mini.ex=CreateFrame('Frame',nil,mini); mini.ex:SetPoint('TOPLEFT',14,-(BY+42)); mini.ex:SetSize(MW-28,40)
+mini.ex=CreateFrame('Frame',nil,mini); mini.ex:SetPoint('TOPLEFT',14,-(BY+BH+8)); mini.ex:SetSize(MW-28,40)
 mini.ex.fill=nineSlice(mini.ex,'FillSmall.tga',32,8,0,'BACKGROUND',0)
-mini.ex.bar=mini.ex:CreateTexture(nil,'ARTWORK'); mini.ex.bar:SetWidth(2); mini.ex.bar:SetPoint('TOPLEFT',10,-9); mini.ex.bar:SetPoint('BOTTOMLEFT',10,9)
-mini.ex.src=fontString(mini.ex,12,C.text); mini.ex.src:SetPoint('TOPLEFT',22,-9); mini.ex.src:SetWidth(MW-28-34); mini.ex.src:SetSpacing(2)
-mini.ex.tr=fontString(mini.ex,12,C.sub); mini.ex.tr:SetPoint('TOPLEFT',mini.ex.src,'BOTTOMLEFT',0,-5); mini.ex.tr:SetWidth(MW-28-34); mini.ex.tr:SetSpacing(2)
+mini.ex.bar=mini.ex:CreateTexture(nil,'ARTWORK'); mini.ex.bar:SetWidth(2); mini.ex.bar:SetPoint('TOPLEFT',10,-8); mini.ex.bar:SetPoint('BOTTOMLEFT',10,8)
+mini.ex.src=fontString(mini.ex,11,C.text); mini.ex.src:SetPoint('TOPLEFT',20,-8); mini.ex.src:SetWidth(MW-28-30); mini.ex.src:SetSpacing(2)
+mini.ex.tr=fontString(mini.ex,11,C.sub); mini.ex.tr:SetPoint('TOPLEFT',mini.ex.src,'BOTTOMLEFT',0,-4); mini.ex.tr:SetWidth(MW-28-30); mini.ex.tr:SetSpacing(2)
 mini.ex:Hide()
--- show it (or not) and return the extra height it takes
-local function showUsage(p,on)
+-- show it (or not) under y and return the window height
+local function finish(y,p,on)
  local src,tr
  if on then src,tr=L.usage(p) end
- if not src then mini.ex:Hide() return 0 end
- mini.ex.fill:color(.065,.062,.06,1); mini.ex.bar:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],.8)
+ if not src then mini.ex:Hide(); mini:SetHeight(y+10) return end
+ mini.ex:ClearAllPoints(); mini.ex:SetPoint('TOPLEFT',14,-(y+6))
+ mini.ex.fill:color(0,0,0,.28); mini.ex.bar:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],.8)
  mini.ex.src:SetText(src); mini.ex.tr:SetText(tr or '')
- local h=9+mini.ex.src:GetStringHeight()+5+mini.ex.tr:GetStringHeight()+9
+ local h=8+mini.ex.src:GetStringHeight()+4+mini.ex.tr:GetStringHeight()+8
  mini.ex:SetHeight(h); mini.ex:Show()
- return h+8
+ mini:SetHeight(y+6+h+10)
 end
-local function hideAll() for _,b in ipairs({miniFlip,miniNo,miniYes,miniPrev,miniNext,miniOpts[1],miniOpts[2],miniOpts[3],miniOpts[4]}) do b:Hide() end end
+local function hideAll() for _,b in ipairs({miniNo,miniYes,miniPrev,miniNext,miniOpts[1],miniOpts[2],miniOpts[3],miniOpts[4]}) do b:Hide() end; rv:Hide(); mi:Hide() end
 -- four answers: the right one and three from your other words (or the lexicon)
 local function makeChoice(i)
  local _,ans,_,to=sides(db.words[i])
@@ -2689,14 +2816,15 @@ end
 function L.refreshMini()
  if not mini:IsShown() then return end
  mini.mode=mini.mode or db.miniMode or 'cards'
- for m,b in pairs(miniModes) do setOn(b,m==mini.mode) end
+ for _,md in ipairs(MODES) do if md[1]==mini.mode then modeB.label:SetText(md[2]); iconize(modeB,md[3]) end end
+ local c=C.faint; modeB.chev:SetVertexColor(c[1],c[2],c[3])
  hideAll()
  local n=#db.words
  local s=db.stats; local done=(s.day==today() and s.today) or 0; local due=dueCount()
  mini.bar.fg:SetWidth(math.max(.01,(mini.bar:GetWidth())*(done/math.max(1,done+due))))
  mini.left:SetText(due>0 and ('ещё '..due) or 'всё')
  if n==0 then
-  miniDir:Hide(); mini:SetHeight(112)
+  miniDir:Hide(); miniSpeak:Hide(); mini:SetHeight(100)
   mini.word:SetText('Пока нет слов'); mini.hint:SetText('Зажми '..keyNames[db.key]..' над словом и нажми S'); mini.ex:Hide()
   return
  end
@@ -2706,11 +2834,15 @@ function L.refreshMini()
  local langs={'EN','RU','FR'}
  miniDir:Show(); miniDir.label:SetText((langs[from] or '?')..' → '..(langs[to] or '?')); L.paint(miniDir)
  mini.word:SetText(ask)
+ local ww=mini.word:GetStringWidth()
+ miniSpeak:ClearAllPoints(); miniSpeak:SetPoint('LEFT',mini,'TOP',(type(ww)=='number' and math.min(ww,MW-80) or 0)/2+6,-48)
+ miniSpeak:SetShown(L.canSpeak())
  local m=mini.mode
+ mini.hint:SetTextColor(C.accentText[1],C.accentText[2],C.accentText[3]); mini.hint:SetText('')
  if m=='dict' then
-  mini.hint:SetTextColor(C.accentText[1],C.accentText[2],C.accentText[3]); mini.hint:SetText(ans)
-  mini.ex:ClearAllPoints(); mini.ex:SetPoint('TOPLEFT',14,-(BY+42))
-  miniPrev:Show(); miniNext:Show(); mini:SetHeight(BY+44+showUsage(p,true))
+  mini.hint:SetText(ans)
+  miniPrev:Show(); miniNext:Show()
+  finish(BY+BH,p,true)
  elseif m=='test' then
   if not mini.q or mini.q.id~=mini.cursor then mini.q=makeChoice(mini.cursor) end
   local q=mini.q
@@ -2724,16 +2856,27 @@ function L.refreshMini()
     L.paint(b)
    end
   end
-  local base=BY+(#q.options>2 and 82 or 44)
-  mini.ex:ClearAllPoints(); mini.ex:SetPoint('TOPLEFT',14,-(base-2))
-  mini:SetHeight(base+showUsage(p,q.answered~=nil))
+  finish(BY+(#q.options>2 and (2*BH+5) or BH),p,q.answered~=nil)
+ elseif m=='type' then
+  if not mini.tq or mini.tq.id~=mini.cursor then mini.tq={id=mini.cursor,right=ans} end
+  local q=mini.tq
+  mini.hint:SetTextColor(C.sub[1],C.sub[2],C.sub[3])
+  if q.answered then
+   local c=q.ok and C.good or C.bad
+   mini.hint:SetTextColor(c[1],c[2],c[3]); mini.hint:SetText(q.ok and 'Верно' or ('Правильно: '..ans))
+  else mini.hint:SetText('Как это по-'..(({'английски','русски','французски'})[to] or '')..'?') end
+  mi:Show(); L.paintMiniInput()
+  finish(BY+BH+2,p,q.answered~=nil)
  else
-  mini.hint:SetTextColor(C.accentText[1],C.accentText[2],C.accentText[3])
-  mini.hint:SetText(mini.shown and ans or '')
-  if not mini.shown then mini.hint:SetTextColor(C.sub[1],C.sub[2],C.sub[3]); mini.hint:SetText('Вспомни перевод') end
-  miniFlip:SetShown(not mini.shown); miniNo:SetShown(mini.shown); miniYes:SetShown(mini.shown)
-  mini.ex:ClearAllPoints(); mini.ex:SetPoint('TOPLEFT',14,-(BY+42))
-  mini:SetHeight(BY+44+showUsage(p,mini.shown))
+  -- cards: grade right away; the translation waits under frosted glass until clicked
+  if mini.shown then mini.hint:SetText(ans)
+  else
+   for _,fs in ipairs(rv.smear) do fs:SetText(ans) end
+   local tw=rv.smear[1]:GetStringWidth()
+   rv:SetWidth(math.min(MW-40,(type(tw)=='number' and tw or 60)+40)); rv:Show(); L.paintReveal()
+  end
+  miniNo:Show(); miniYes:Show()
+  finish(BY+BH,p,mini.shown)
  end
 end
 function L.miniGrade(ok)
@@ -2756,16 +2899,17 @@ function L.toggleMini(on)
  if on==nil then on=not mini:IsShown() end
  db.miniOn=on
  if on then
-  mini:ClearAllPoints()
+  mini:ClearAllPoints(); mini:SetScale(db.miniScale or 1)
   local p=db.miniPos
   if p then mini:SetPoint(p[1],UIParent,p[2],p[3],p[4]) else mini:SetPoint('RIGHT',UIParent,'RIGHT',-60,60) end
-  mini:Show(); skinPanel(mini); L.refreshMini()
+  mini:Show(); L.skinMini(); L.refreshMini()
+  if book:IsShown() then book:Hide() end -- pinned: the big window is not needed now
  else mini:Hide() end
  if L.pinB then setOn(L.pinB,on) end
 end
 L.mini=mini
 -- the pin in the book's header
-local pinB=button(book,W-82,16,28,28,'',function() L.toggleMini() end); iconize(pinB,'pin',true)
+local pinB=button(book,W-82,16,28,28,'',function() L.toggleMini() end); pinB.kind='ghost'; iconize(pinB,'pin',true)
 pinB.tip='Закрепить мини-окно: повторяй слова на ходу'
 L.pinB=pinB
 
@@ -2863,7 +3007,7 @@ end
 refresh=function()
  skinPanel(book); skinPanel(card)
  book:SetHeight(pageID==2 and H-80 or H)
- if L.mini:IsShown() then skinPanel(L.mini); L.refreshMini() end
+ if L.mini:IsShown() then L.skinMini(); L.refreshMini() end
  setOn(L.pinB,L.mini:IsShown())
  for _,b in ipairs(buttons) do paintButton(b) end
  for i,p in ipairs(pages) do p:SetShown(i==pageID); setOn(tabs[i],i==pageID) end
@@ -3746,8 +3890,8 @@ function L.goalCheck()
 end
 
 -- The voice: the game's text-to-speech, if this client has it
-local VOICE_HINTS={{'english','en-','en_','samantha','alex','daniel','karen','moira','david','zira','mark','fred'},
- {'russian','ru-','ru_','milena','yuri','irina','pavel','katya'},{'french','fr-','fr_','thomas','amélie','amelie','audrey','hortense','paul','marie'}}
+local VOICE_HINTS={{'english','en-','en_','samantha','alex','daniel','karen','moira','david','zira','mark','fred','ava','zoe','evan','tom','allison','susan','serena','jamie','oliver','kate','nathan','joelle','noelle'},
+ {'russian','ru-','ru_','milena','yuri','irina','pavel','katya'},{'french','fr-','fr_','thomas','amélie','amelie','audrey','aurélie','aurelie','hortense','paul','marie'}}
 function L.canSpeak()
  if not (C_VoiceChat and C_VoiceChat.SpeakText and C_VoiceChat.GetTtsVoices) then return false end
  local ok,v=pcall(C_VoiceChat.GetTtsVoices)
@@ -3759,14 +3903,17 @@ function L.speak(text,lang)
  local voices=C_VoiceChat.GetTtsVoices()
  -- the player's own voice choice (Options) unless a voice for the language is found
  local own=C_TTSSettings and C_TTSSettings.GetVoiceOptionID and select(2,pcall(C_TTSSettings.GetVoiceOptionID,0))
- local voice=voices[1]
- for _,v in ipairs(voices) do if v.voiceID==own then voice=v end end
- local fallback=voice
+ -- the best voice for the language: a Premium or Enhanced (neural) one if installed,
+ -- else any voice for the language, else the player's own choice in the game's options
+ local best,bestScore
  for _,v in ipairs(voices) do
   local name=fold(v.name or '')
-  for _,h in ipairs(VOICE_HINTS[lang] or {}) do if name:find(h,1,true) then voice=v break end end
-  if voice~=fallback then break end
+  local score=(v.voiceID==own) and 1 or 0
+  for _,h in ipairs(VOICE_HINTS[lang] or {}) do if name:find(h,1,true) then score=score+10 break end end
+  if name:find('premium',1,true) then score=score+5 elseif name:find('enhanced',1,true) or name:find('natural',1,true) or name:find('neural',1,true) then score=score+3 end
+  if not best or score>bestScore then best,bestScore=v,score end
  end
+ local voice=best or voices[1]
  -- current clients: SpeakText(voiceID, text, rate, volume [, overlap])
  if type(TextToSpeech_Speak)=='function' then pcall(TextToSpeech_Speak,text,voice) return end
  pcall(C_VoiceChat.SpeakText,voice.voiceID,text,0,100)

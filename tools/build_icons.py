@@ -29,7 +29,7 @@ ICONS = {  # file name in the addon : Lucide icon
     'hide': 'eye-off', 'yes': 'check', 'no': 'x', 'close': 'x', 'pin': 'pin', 'unpin': 'pin-off',
     'plane': 'plane', 'trophy': 'trophy', 'sparkles': 'sparkles', 'flame': 'flame',
     'repeat': 'rotate-ccw', 'plus': 'plus', 'swap': 'arrow-left-right', 'lang': 'languages',
-    'star': 'star', 'search': 'search', 'expand': 'maximize-2', 'cloze': 'text-cursor-input', 'speak': 'volume-2', 'goal': 'target', 'quest': 'scroll-text',
+    'star': 'star', 'search': 'search', 'expand': 'maximize-2', 'cloze': 'text-cursor-input', 'speak': 'volume-2', 'goal': 'target', 'quest': 'scroll-text', 'down': 'chevron-down',
 }
 VIOLET = (0.545, 0.486, 0.965)
 INDIGO = (0.33, 0.27, 0.80)
@@ -144,6 +144,15 @@ def goal_ring():
     return sheet
 
 
+def grip(size=16):
+    # the resize corner: three short diagonal strokes, white (tinted in game)
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size); c = cairo.Context(s)
+    c.set_source_rgba(1, 1, 1, 1); c.set_line_width(1.4); c.set_line_cap(cairo.LINE_CAP_ROUND)
+    for k in (4, 8, 12):
+        c.move_to(size - 2, size - 2 - k); c.line_to(size - 2 - k, size - 2); c.stroke()
+    return surface_to_image(s, size)
+
+
 def fade(h=64):
     # a vertical white gradient, clear at the top: tinted with the panel colour, it melts a picture into the window
     a = np.linspace(0, 255, h).astype(np.uint8)[:, None].repeat(8, 1)
@@ -162,6 +171,7 @@ def main():
     save_tga(ring(), MEDIA / 'Ring.tga')
     save_tga(fade(), MEDIA / 'Fade.tga')
     save_tga(dot(), MEDIA / 'Dot.tga')
+    save_tga(grip(), MEDIA / 'Grip.tga')
     save_tga(goal_ring(), MEDIA / 'GoalRing.tga')
     flake, crystal = snow()
     save_tga(flake, MEDIA / 'Snow.tga'); save_tga(crystal, MEDIA / 'SnowCrystal.tga')

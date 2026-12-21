@@ -26,7 +26,7 @@ _spoken = {}
 TextToSpeech_Speak = false
 C_TTSSettings = false
 C_VoiceChat = {
-  GetTtsVoices = function() return {{voiceID = 0, name = 'Microsoft Irina - Russian'}, {voiceID = 1, name = 'Microsoft Zira - English (United States)'}} end,
+  GetTtsVoices = function() return {{voiceID = 0, name = 'Microsoft Irina - Russian'}, {voiceID = 1, name = 'Microsoft Zira - English (United States)'}, {voiceID = 2, name = 'Ava (Premium)'}} end,
   SpeakText = function(id, text) _spoken[#_spoken + 1] = {id = id, text = text} end,
 }
 '''
@@ -164,9 +164,22 @@ def main():
     check(L.canSpeak() is True, 'voice: available when the client has voices')
     L.speak('Hello', 1)
     sp = g._spoken
-    check(len(sp) == 1 and sp[1].id == 1 and sp[1].text == 'Hello', 'voice: English text goes to the English voice')
+    check(len(sp) == 1 and sp[1].id == 2 and sp[1].text == 'Hello', 'voice: English goes to the Premium English voice (Ava) over a basic one')
     L.speak('Привет', 2)
     check(sp[2].id == 0, 'voice: Russian text goes to the Russian voice')
+    # the mini window: typing mode checks the answer (any listed meaning, case and ё/е do not matter)
+    mini = L.mini
+    mini.IsShown = lua.eval('function() return true end')
+    mini.mode = 'type'; mini.tq = None; mini.cursor = 1
+    L.refreshMini()
+    q = mini.tq
+    check(q is not None and q.id == 1, 'mini typing: a question for the current word')
+    right = q.right.split(',')[0].strip()
+    L.miniType(right.upper())
+    check(q.ok is True, f'mini typing: "{right.upper()}" counts as "{q.right}"')
+    mini.tq = None; mini.cursor = 1; L.refreshMini(); q = mini.tq
+    L.miniType('совсем не то')
+    check(q.ok is False and db.words[1].box == 1, 'mini typing: a wrong answer is graded as a miss')
     print(f'{passed} learning checks passed')
 
 
