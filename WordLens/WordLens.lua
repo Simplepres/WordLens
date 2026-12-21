@@ -2896,6 +2896,33 @@ end
 -- buttons stay at the bottom.
 -- Every meaning we know for a saved word: its translation (all parts), other rows of the
 -- lexicon, aligned translations and Wiktionary. Typing any of them counts.
+-- Meanings by part of speech for English words (Senses.lua, Wiktionary): {{pos='сущ.',words={...}},...}
+local POS_RU={n='сущ.',v='гл.',a='прил.',r='нар.'}
+function L.sensesFor(p)
+ p=L.view(p)
+ if p.from~=1 or (p.to~=2 and p.to~=3) or not L.sensesText then return end
+ local a=words(p)
+ if not a or a:find(' ',1,true) then return end
+ local keys={fold(a)}
+ local st=stems(fold(a),1); if type(st)=='table' then for _,k in ipairs(st) do keys[#keys+1]=fold(k) end end
+ for _,k in ipairs(keys) do
+  local s0=L.sensesText:find('\n'..k..'\t',1,true)
+  if s0 then
+   local line=L.sensesText:match('\n[^\n\t]+\t([^\n]*)',s0)
+   local ru,fr=line:match('^([^\t]*)\t?(.*)$')
+   local field=p.to==2 and ru or fr
+   if field and field~='' then
+    local out={}
+    for pos,list in field:gmatch('(%a):([^;]+)') do
+     local ws={}
+     for w in list:gmatch('[^,]+') do ws[#ws+1]=w end
+     out[#out+1]={pos=POS_RU[pos] or pos,words=ws}
+    end
+    if #out>0 then return out end
+   end
+  end
+ end
+end
 function L.meanings(p)
  p=L.view(p)
  local a,t=words(p)
@@ -2909,6 +2936,7 @@ function L.meanings(p)
  end
  add(t)
  for _,v in ipairs(variants(p)) do add(v) end
+ for _,g in ipairs(L.sensesFor(p) or {}) do for _,w in ipairs(g.words) do add(w) end end
  local key=a and fold(a)
  if key then
   for _,src in ipairs({L.align,L.wikt}) do
@@ -2946,7 +2974,19 @@ function L.otherMeanings(p,main)
  end
  return out,here
 end
-function L.meaningLine(list,here)
+function L.meaningLine(list,here,p)
+ local groups=p and L.sensesFor(p)
+ if groups then
+  -- "сущ. медведь  ·  гл. носить, держать": the main translation plain, the sentence's meaning lit
+  local hs=here and stemOf(here)
+  local parts={}
+  for _,g in ipairs(groups) do
+   local ws={}
+   for _,w in ipairs(g.words) do ws[#ws+1]=(hs and stemOf(w)==hs) and ('|cffbfb5ff'..w..'|r') or w end
+   parts[#parts+1]='|cff78716c'..g.pos..'|r '..table.concat(ws,', ')
+  end
+  return table.concat(parts,'   ')
+ end
  if #list==0 then return '' end
  local parts={}
  for _,m in ipairs(list) do parts[#parts+1]=(m==here) and ('|cffbfb5ff'..m..'|r') or m end
@@ -3403,7 +3443,7 @@ refresh=function()
    local _,_,from,to,a,t=sides(p)
    local more,here=L.otherMeanings(p,t)
    qAnswer:SetText(shown(p,'answer')..(here and here~=t and ('  |cff9a9590·|r  '..here..' |cff78716c(в твоём предложении)|r') or ''))
-   qInfo:SetText(L.meaningLine(more,here))
+   qInfo:SetText(L.meaningLine(more,here,p))
    local g=grammar(t,to) or grammar(a,from)
    local src,tr,own=L.usage(p)
    if own then qContext:SetText('') end -- the same sentence comes below, now with its translation
@@ -4281,8 +4321,9 @@ local function layout()
  gram:SetText(g or ''); gram:SetShown(g~=nil)
  local more,here={},nil
  if db.variants and L.otherMeanings then more,here=L.otherMeanings(p,v[p.to]) end
- alt:SetText(L.meaningLine and L.meaningLine(more,here) or '')
- alt:SetShown(#more>0)
+ local mline=L.meaningLine and L.meaningLine(more,here,p) or ''
+ alt:SetText(mline)
+ alt:SetShown(mline~='')
  -- the text under the mouse uses another meaning: say it right under the main one
  if here and here~=v[p.to] then result:SetText(withArticle(v[p.to],p.to,true)..'  |cff9a9590·|r  |cffbfb5ff'..here..'|r |cff78716c(здесь)|r') end
  local ex=db.examples and examples(p) or {}
