@@ -2343,6 +2343,68 @@ end)
 L.flight=flight
 end
 
+do -- winter: snow falls in the book and the mini window (Dec 15 – Jan 15 by itself, or /wl snow)
+local function season() local m,d=tonumber(date('%m')),tonumber(date('%d')); return (m==12 and d>=15) or (m==1 and d<=15) end
+local function snowOn() if db.snow==nil then return season() end return db.snow end
+local fields={}
+-- flakes are textures on the window itself, between the banner and the buttons, so text stays readable
+local function field(host,count)
+ local fl={host=host}
+ for i=1,count do
+  local crystal=i%5==0
+  local t=host:CreateTexture(nil,'BACKGROUND',nil,-4)
+  t:SetTexture(MEDIA..(crystal and 'SnowCrystal.tga' or 'Snow.tga'))
+  local s=crystal and math.random(9,13) or math.random(3,7)
+  t:SetSize(s,s); t:SetBlendMode('ADD')
+  fl[i]={tex=t,x=math.random()*host:GetWidth(),y=math.random()*host:GetHeight(),
+   v=(crystal and 14 or 10)+math.random()*22,sway=4+math.random()*10,ph=math.random()*6.28,
+   spin=crystal and (math.random()-.5)*1.2 or 0,a=.35+math.random()*.5,rot=0}
+  t:Hide()
+ end
+ fields[#fields+1]=fl
+ return fl
+end
+local function show(fl,on) for _,f in ipairs(fl) do f.tex:SetShown(on) end; fl.on=on end
+local driver=CreateFrame('Frame')
+local clock=0
+driver:SetScript('OnUpdate',function(_,el)
+ if el>.1 then el=.1 end
+ clock=clock+el
+ for _,fl in ipairs(fields) do
+  local h=fl.host
+  if fl.on and h:IsVisible() then
+   local w,ht=h:GetWidth(),h:GetHeight()
+   for _,f in ipairs(fl) do
+    f.y=f.y+f.v*el
+    if f.y>ht then f.y=-12; f.x=math.random()*w end
+    local x=f.x+math.sin(clock*.8+f.ph)*f.sway
+    f.tex:SetPoint('CENTER',h,'TOPLEFT',x,-f.y)
+    -- brighter in the banner, melting towards the bottom of the window
+    f.tex:SetAlpha(f.a*math.max(0,1-f.y/ht)^.7)
+    if f.spin~=0 then f.rot=f.rot+f.spin*el; f.tex:SetRotation(f.rot) end
+   end
+  end
+ end
+end)
+local bookSnow,miniSnow=field(book,46),field(L.mini,16)
+function L.applySnow()
+ local on=snowOn()
+ show(bookSnow,on); show(miniSnow,on)
+ -- one greeting per winter, keyed by the December's year
+ local winter=tonumber(date('%Y'))-(date('%m')=='01' and 1 or 0)
+ if on and season() and db.greeted~=winter then
+  db.greeted=winter
+  L.toast.show('С Рождеством и Новым годом!','Снег в книге до 15 января. /wl snow — выключить.','sparkles')
+ end
+end
+function L.toggleSnow()
+ db.snow=not snowOn()
+ L.applySnow()
+ DEFAULT_CHAT_FRAME:AddMessage('|cffbfb5ffWordLens:|r снег '..(db.snow and 'включён' or 'выключен'))
+end
+L.season=season
+end
+
 refresh=function()
  skinPanel(book); skinPanel(card)
  if L.mini:IsShown() then skinPanel(L.mini); L.refreshMini() end
@@ -3161,6 +3223,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
   elseif msg=='type' then practice.mode='type'; practice.question=nil; open(2)
   elseif msg=='fr' or msg=='gender' then practice.mode='gender'; practice.question=nil; open(2)
   elseif msg=='mini' then L.toggleMini()
+  elseif msg=='snow' then L.toggleSnow()
   elseif msg=='debug' then
    db.debug=not db.debug
    DEFAULT_CHAT_FRAME:AddMessage('|cffbfb5ffWordLens:|r отладка '..(db.debug and 'включена: держи '..keyNames[db.key]..' над текстом, который не переводится' or 'выключена'))
@@ -3168,6 +3231,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
  end
  events:SetScript('OnUpdate',update)
  if db.miniOn then L.toggleMini(true) end
+ L.applySnow()
  -- a gentle reminder once per session
  local due=dueCount()
  if due>0 then DEFAULT_CHAT_FRAME:AddMessage('|cffbfb5ffWordLens:|r к повторению '..due..' сл. — /wl или книга у миникарты.') end

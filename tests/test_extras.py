@@ -37,7 +37,7 @@ def main():
         check(os.path.exists(path), f'icon {n}.tga exists')
         im = Image.open(path)
         check(im.size == (32, 32) and im.mode == 'RGBA', f'icon {n}: 32x32 RGBA')
-        px = [p for p in im.getdata() if p[3] > 200]
+        px = [p for p in im.convert('RGBA').get_flattened_data() if p[3] > 200] if hasattr(im, 'get_flattened_data') else [p for p in im.getdata() if p[3] > 200]
         check(px and all(min(p[:3]) > 230 for p in px), f'icon {n}: white, tinted in game')
     for n in ("Logo", "LogoRound", "Ring"):
         im = Image.open(os.path.join(ROOT, 'Media', n + '.tga'))
@@ -113,6 +113,22 @@ def main():
     for f, h in watcher:
         h(f, 'PLAYER_ENTERING_WORLD')
     check(L.flight._shown is False, 'flight: prompt can be turned off (db.flightPrompt=false)')
+    # winter: snow in season, a greeting once per winter, /wl snow toggles it
+    lua.execute("date = function(f, t) local m = {['%m'] = '12', ['%d'] = '24', ['%Y'] = '2026'} return m[f] or os.date(f, t) end")
+    db.snow = None; db.greeted = None
+    L.applySnow()
+    check(toasted().count('С Рождеством и Новым годом!') == 1, 'winter: a Christmas greeting in season')
+    L.applySnow()
+    check(toasted().count('С Рождеством и Новым годом!') == 1, 'winter: greeted once per winter')
+    check(db.greeted == 2026, 'winter: the greeting is remembered by the December year')
+    g.SlashCmdList.WORDLENS('snow')
+    check(db.snow is False, '/wl snow turns the snow off in season')
+    g.SlashCmdList.WORDLENS('snow')
+    check(db.snow is True, '/wl snow turns it back on')
+    lua.execute("date = function(f, t) local m = {['%m'] = '07', ['%d'] = '01', ['%Y'] = '2027'} return m[f] or os.date(f, t) end")
+    check(not L.season(), 'winter: no snow by itself in July')
+    for n in ('Snow', 'SnowCrystal'):
+        check(os.path.exists(os.path.join(ROOT, 'Media', n + '.tga')), f'{n}.tga exists')
     print(f'{passed} icon, celebration, mini-window and flight checks passed')
 
 
