@@ -189,6 +189,15 @@ def main():
     db.miniW = 300; db.miniH = 40
     L.refreshMini()
     check(mini._w == 300 and mini._h > 40, 'mini: never shorter than its content')
+    # other meanings count when typing: report = доложить / отчёт / репортаж
+    rep = lua.table(row=find('report'), **{'from': 1, 'to': 2})
+    ms = L.meanings(rep)
+    ms = [ms[i] for i in range(1, len(ms) + 1)]
+    check(any(m.replace('ё', 'е').lower() == 'отчет' for m in ms), f'meanings of "report": {ms}')
+    check(L.typedMatches('отчет', lua.table(*ms)) is True, '"отчет" (е for ё) counts for "report"')
+    check(L.typedMatches(ms[0].lower(), lua.table(*ms)) is True, f'the main translation still counts ({ms[0]})')
+    check(L.typedMatches('Припасы', lua.table('припас')) is True, 'a different ending of a longer word counts (припасы = припас)')
+    check(L.typedMatches('кот', lua.table('кит')) is False, 'a different short word does not count')
     print(f'{passed} learning checks passed')
 
 
