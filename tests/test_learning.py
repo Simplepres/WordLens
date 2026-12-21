@@ -236,6 +236,13 @@ def main():
     check(db.goal == 20, f'onboarding: picking "Серьёзный" sets the goal to 20 ({db.goal})')
     ob.i = 1; L.onbDraw(); ob.opts[2].pick()
     check(db.source == 3 and db.target == 2, 'onboarding: picking "Французский → русский" sets the languages')
+    # practice follows the chosen pair: a word saved as EN -> RU is asked FR -> RU when learning French
+    db.source = 3; db.target = 2
+    v = L.view(lua.table(row='Target\tЦель\tCible', **{'from': 1, 'to': 2}))
+    check(v['from'] == 3 and v.to == 2, f'chosen pair FR -> RU is used ({v["from"]} -> {v.to})')
+    v = L.view(lua.table(row='Target\tЦель\t', **{'from': 1, 'to': 2}))
+    check(v['from'] == 1 and v.to == 2, 'no French in the row: the word keeps its own pair')
+    db.source = 1
     # one dictionary for the account: a second character's words are merged in, the same word keeps
     # the better progress, XP adds up
     acc = lua.eval('{words = {{row = "a\\tA\\t", ["from"] = 1, to = 2, box = 2, ivl = 1}}, xp = 100, stats = {}}')

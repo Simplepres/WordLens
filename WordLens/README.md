@@ -97,6 +97,6 @@ These run the real addon files in .toc order on a WoW API mock via lupa (`pip in
 - `python3 tests/test_english.py`: the English core, contractions, phrasal verbs, irregular plurals, the packed data (29)
 - `python3 tests/test_extras.py`: icons, banner, celebrations, achievements, mini window, flights, snow, switches, progress dots (116)
 - `python3 tests/test_hover.py`: the hovered word in wrapped text, green marks for saved words (13)
-- `python3 tests/test_learning.py`: intervals, cloze, quest words, daily goal, dictionary search and filters, voice, usage sentences, mini typing, mini resizing, word meanings, XP and levels, bonus XP, onboarding, account-wide merge (55)
+- `python3 tests/test_learning.py`: intervals, cloze, quest words, daily goal, dictionary search and filters, voice, usage sentences, mini typing, mini resizing, word meanings, XP and levels, bonus XP, onboarding, account-wide merge, chosen pair (57)
 
 Not a replacement for a check in the game.
