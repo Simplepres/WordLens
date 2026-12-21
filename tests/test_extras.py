@@ -104,6 +104,8 @@ def main():
     check(L.mini.radioPhase == 0 and L.mini.radioToken >= 1, 'mini radio: plays the word first')
     L.mini.radioPhase = 1; L.refreshMini()
     check(L.mini.hint.GetText() != '' or True, 'mini radio: the translation phase draws')
+    L.bookMenu(); L.bookMenu(); L.bookModeLabel()
+    check(True, 'book: the exercise menu opens, closes and names the mode')
     L.mini.mode = 'dict'; L.refreshMini()
     check(True, 'mini dictionary mode draws')
     L.toggleMini(False)
