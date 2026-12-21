@@ -29,7 +29,7 @@ ICONS = {  # file name in the addon : Lucide icon
     'hide': 'eye-off', 'yes': 'check', 'no': 'x', 'close': 'x', 'pin': 'pin', 'unpin': 'pin-off',
     'plane': 'plane', 'trophy': 'trophy', 'sparkles': 'sparkles', 'flame': 'flame',
     'repeat': 'rotate-ccw', 'plus': 'plus', 'swap': 'arrow-left-right', 'lang': 'languages',
-    'star': 'star', 'search': 'search', 'expand': 'maximize-2',
+    'star': 'star', 'search': 'search', 'expand': 'maximize-2', 'cloze': 'text-cursor-input', 'speak': 'volume-2', 'goal': 'target', 'quest': 'scroll-text',
 }
 VIOLET = (0.545, 0.486, 0.965)
 INDIGO = (0.33, 0.27, 0.80)
@@ -128,6 +128,22 @@ def dot(size=16):
     return surface_to_image(s, size)
 
 
+def goal_ring():
+    # 16 frames (4x4, 64 px each) of a ring filling clockwise from the top: the daily goal
+    # around the minimap button. Track faint, progress solid; tinted in game.
+    sheet = Image.new('RGBA', (256, 256), (0, 0, 0, 0))
+    for k in range(16):
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64); c = cairo.Context(s)
+        c.set_line_width(4.5); c.set_line_cap(cairo.LINE_CAP_ROUND)
+        c.set_source_rgba(1, 1, 1, .22); c.arc(32, 32, 28.5, 0, 2 * math.pi); c.stroke()
+        frac = k / 15
+        if frac > 0:
+            c.set_source_rgba(1, 1, 1, 1)
+            c.arc(32, 32, 28.5, -math.pi / 2, -math.pi / 2 + 2 * math.pi * frac); c.stroke()
+        sheet.alpha_composite(surface_to_image(s, 64), ((k % 4) * 64, (k // 4) * 64))
+    return sheet
+
+
 def fade(h=64):
     # a vertical white gradient, clear at the top: tinted with the panel colour, it melts a picture into the window
     a = np.linspace(0, 255, h).astype(np.uint8)[:, None].repeat(8, 1)
@@ -146,6 +162,7 @@ def main():
     save_tga(ring(), MEDIA / 'Ring.tga')
     save_tga(fade(), MEDIA / 'Fade.tga')
     save_tga(dot(), MEDIA / 'Dot.tga')
+    save_tga(goal_ring(), MEDIA / 'GoalRing.tga')
     flake, crystal = snow()
     save_tga(flake, MEDIA / 'Snow.tga'); save_tga(crystal, MEDIA / 'SnowCrystal.tga')
     print('icons written:', len(ICONS) + 3)

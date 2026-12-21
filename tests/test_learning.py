@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Intervals, the cloze, quest words, the daily goal, the dictionary search and the voice.
+
+    python3 tests/test_learning.py
+"""
+import os
+import sys
+import time as _t
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_lookup  # noqa: E402
+
+passed = 0
+
+
+def check(ok, what):
+    global passed
+    if not ok:
+        print('FAIL', what); sys.exit(1)
+    passed += 1
+    print('ok  ', what)
+
+
+VOICE = r'''
+_spoken = {}
+TextToSpeech_Speak = false
+C_TTSSettings = false
+C_VoiceChat = {
+  GetTtsVoices = function() return {{voiceID = 0, name = 'Microsoft Irina - Russian'}, {voiceID = 1, name = 'Microsoft Zira - English (United States)'}} end,
+  SpeakText = function(id, text) _spoken[#_spoken + 1] = {id = id, text = text} end,
+}
+'''
+
+
+def main():
+    orig = test_lookup.MOCK
+    test_lookup.MOCK = orig + VOICE
+    lua, L = test_lookup.load()
+    test_lookup.MOCK = orig
+    g = lua.globals()
+    db = L.db
+    db.source = 1; db.target = 2
+    L.toast.show = lua.eval('function(title) _toasts = _toasts or {}; _toasts[#_toasts + 1] = title end')
+
+    def toasted():
+        t = g._toasts
+        return [t[i] for i in range(1, len(t) + 1)] if t else []
+
+    rows = [L.rows[i] for i in range(1, len(L.rows) + 1)]
+    def find(word):
+        for r in rows:
+            if r.split('\t')[0].lower() == word:
+                return r
+        raise AssertionError(word)
+
+    # intervals: 1 day, 3 days, then ease x interval; a miss brings it back in 10 minutes
+    db.goal = 0
+    L.save(lua.table(row=find('target'), **{'from': 1, 'to': 2}))
+    w = db.words[1]
+    ivls = []
+    for _ in range(4):
+        L.grade(1, True); ivls.append(w.ivl)
+    check(ivls[:2] == [1, 3] and ivls[2] > 3 and ivls[3] > ivls[2], f'right answers stretch the interval: {ivls}')
+    check(w.box == 5 and abs(w.ease - 2.7) < 1e-9, f'level follows the interval (5), ease grows ({w.ease:.2f})')
+    L.grade(1, False)
+    check(w.ivl == 0 and w.box == 1 and abs(w.due - _t.time() - 600) < 5 and abs(w.ease - 2.5) < 1e-9, 'a miss: back in 10 minutes, level 1, ease drops')
+
+    # cloze: the word left out of its sentence, four choices, graded
+    w.context = 'Select a target before you cast the spell.'
+    L.save(lua.table(row=find('spell'), **{'from': 1, 'to': 2, 'context': 'The spell is ready.'}))
+    L.practice.mode = 'cloze'; L.practice.question = None
+    L.newClozeQuestion()
+    q = L.practice.question
+    opts = [q.options[k] for k in range(1, len(q.options) + 1)]
+    check(q.cloze and q.right in opts and len(opts) == 4, f'cloze: four choices with the right word ({q.right})')
+    check(q.right.lower() not in (q.before + q.after).lower().split(), 'cloze: the word is taken out of the sentence')
+    L.answer(q.right)
+    check(q.ok is True, 'cloze: the right pick counts')
+
+    # quest words: three words worth learning, not saved ones, not the most basic
+    text = ('Travel to the ancient ruins and recover the sacred relics. The relics are guarded by '
+            'corrupted elementals. Bring the relics back to me, and beware the elementals of the ruins.')
+    pick = L.questWords(text)
+    got = [pick[i].word.lower() for i in range(1, len(pick) + 1)]
+    check(1 <= len(got) <= 3, f'quest words: up to three ({got})')
+    check('relics' in got or 'relic' in got, 'quest words: the most repeated word comes first')
+    check('the' not in got and 'and' not in got, 'quest words: no basic words')
+    first = pick[1]
+    L.save(first.p)
+    got2 = [p.word for p in L.questWords(text).values()]
+    check(first.word not in got2, 'quest words: a saved word is not offered again')
+    check(first.p.context and first.word.lower() in first.p.context.lower(), 'quest words: saved with the sentence it came from')
+
+    # the daily goal: a toast once the day's count reaches it
+    db.goal = 3; db.goalDone = None
+    db.stats.today = 0; db.stats.day = lua.eval('os.date("%Y-%m-%d")')
+    for _ in range(3):
+        L.grade(1, True)
+    check(toasted().count('Цель на сегодня выполнена') == 1, 'goal: reached -> one toast')
+    L.grade(1, True)
+    check(toasted().count('Цель на сегодня выполнена') == 1, 'goal: only once a day')
+    line = L.headerLine('EN', 'RU')
+    check('сегодня 4 из 3' in line, f'header shows the goal ({line!r})')
+
+    # dictionary: search and filters (the page frame is an upvalue of drawList)
+    getup = lua.eval('debug.getupvalue')
+    lst = None
+    for i in range(1, 40):
+        res = getup(L.drawList, i)
+        if not res or res[0] is None:
+            break
+        if res[0] == 'list':
+            lst = res[1]; break
+    check(lst is not None and lst.search is not None, 'dictionary: search box exists')
+    lst.search.GetText = lua.eval("function() return 'spe' end")
+    lst.filter = 'all'
+    L.drawList(len(db.words))
+    items = [L.lastListItems[i].p for i in range(1, len(L.lastListItems) + 1)]
+    check(len(items) == 1 and items[0].row.split('\t')[0].lower() == 'spell', 'dictionary: search finds "spell" by "spe"')
+    lst.search.GetText = lua.eval("function() return '' end")
+    lst.filter = 'done'
+    L.drawList(len(db.words))
+    done = [L.lastListItems[i].p.box for i in range(1, len(L.lastListItems) + 1)]
+    check(all(b >= 5 for b in done) and len(done) >= 1, 'dictionary: "Выучено" shows level-5 words only')
+    lst.filter = 'due'
+    L.drawList(len(db.words))
+    now = _t.time()
+    check(all(L.lastListItems[i].p.due <= now for i in range(1, len(L.lastListItems) + 1)), 'dictionary: "Учить" shows due words only')
+
+    # the voice: an English voice for English
+    check(L.canSpeak() is True, 'voice: available when the client has voices')
+    L.speak('Hello', 1)
+    sp = g._spoken
+    check(len(sp) == 1 and sp[1].id == 1 and sp[1].text == 'Hello', 'voice: English text goes to the English voice')
+    L.speak('Привет', 2)
+    check(sp[2].id == 0, 'voice: Russian text goes to the Russian voice')
+    print(f'{passed} learning checks passed')
+
+
+if __name__ == '__main__':
+    main()
