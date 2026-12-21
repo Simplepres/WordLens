@@ -1833,6 +1833,8 @@ function L.rollDay(s)
 end
 local function grade(i,ok)
  local w=db.words[i]; if not w then return end
+ -- the day's count is words, not clicks: a word answered again today does not count twice
+ local firstToday=w.seen~=today()
  w.seen=today()
  L.statusVer=(L.statusVer or 0)+1
  local ivl=L.fsrsReview(w,ok,time())
@@ -1846,7 +1848,7 @@ local function grade(i,ok)
  -- today's count and the streak of days in a row with practice
  local s=db.stats
  L.rollDay(s)
- s.today=(s.today or 0)+1
+ if firstToday then s.today=(s.today or 0)+1 end
  if L.goalCheck then L.goalCheck() end
  if L.syncWindows then L.syncWindows(i,L.mini and L.mini.grading) end
 end
@@ -2194,7 +2196,12 @@ local function newQuestion()
 end
 local function answer(text)
  local q=practice.question
- if not q or q.answered then return end
+ if not q then return end
+ -- a click on an answered choice: the next word now, no waiting
+ if q.answered then
+  if practice.mode~='type' then if practice.auto then L.autoNext() end; newQuestion(); refresh() end
+  return
+ end
  q.answered=text
  -- typing: case, ё/е, extra spaces and a final dot do not matter
  local function norm(s) return (fold(s or ''):gsub('ё','е'):gsub('’',"'"):gsub("' +","'"):gsub('%s+',' '):gsub('[%s%.!]+$',''):gsub('^%s+','')) end
@@ -2238,7 +2245,7 @@ local function answer(text)
  -- a choice moves on by itself (typing keeps Enter / "Дальше")
  if practice.mode~='type' then
   local mode=practice.mode
-  C_Timer.After(q.ok and .9 or 1.8,function()
+  C_Timer.After(q.ok and .7 or 1.3,function()
    if practice.question==q and practice.mode==mode then if practice.auto then L.autoNext() end; newQuestion(); refresh() end
   end)
  end
@@ -3270,9 +3277,12 @@ end
 -- a long answer on a small button: a smaller size first (down to 10), cut with "…" only after that
 function L.fitLabel(b)
  local room=(type(b:GetWidth())=='number' and b:GetWidth() or 120)-14
- for size=12,10,-1 do
-  b.label:SetFont(FONT,size,'')
-  local w=b.label:GetStringWidth(); if type(w)~='number' or w<=room then break end
+ local fs=b.label
+ fs:SetWidth(room); fs:SetWordWrap(false); fs:SetFont(FONT,12,'')
+ local w=fs:GetStringWidth()
+ if type(w)=='number' and w>room then
+  -- too long for one line: a size smaller, on two lines (the button is tall enough)
+  fs:SetFont(FONT,11,''); fs:SetWordWrap(true); if fs.SetMaxLines then fs:SetMaxLines(2) end
  end
 end
 function L.miniStats(bonus)
@@ -3317,7 +3327,12 @@ function L.refreshMini()
  mini.word:SetText(ask)
  miniSpeak:SetShown(L.canSpeak())
  local m=mini.mode
- if m=='auto' then m=L.autoMode(p); if m=='cloze' then m='type' end end
+ if m=='auto' then
+  -- the exercise is chosen once per word: grading changes its level, and a fresh choice
+  -- would show the same word again as a card and count it twice
+  if mini.autoFor~=mini.cursor then mini.autoFor=mini.cursor; mini.autoM=L.autoMode(p); if mini.autoM=='cloze' then mini.autoM='type' end end
+  m=mini.autoM
+ end
  local hard=(p.lapses or 0)>=4
  mini.hint:SetTextColor(C.accentText[1],C.accentText[2],C.accentText[3]); mini.hint:SetText('')
  if m=='radio' then
@@ -3341,7 +3356,7 @@ function L.refreshMini()
     b.value=o; b.label:SetText(o); b:Show()
     L.fitLabel(b)
     b.mark=q.answered and ((o==q.right and C.good) or (o==q.answered and C.bad)) or nil
-    b:Enable(); if q.answered then b:Disable() end
+    b:Enable()
     L.paint(b)
    end
   end
@@ -3382,16 +3397,17 @@ function L.miniGrade(ok)
 end
 -- choice: answer, show right and wrong, then the next word by itself
 function L.miniChoose(value)
- local q=mini.q; if not q or q.answered then return end
+ local q=mini.q; if not q then return end
+ -- answered already: any answer button goes straight to the next word
+ if q.answered then mini.cursor=pickNext(q.id); mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end return end
  q.answered=value; q.ok=value==q.right
  mini.grading=true; grade(q.id,q.ok); mini.grading=false; L.feedback(q.ok,mini.word)
  L.refreshMini()
  local function later()
   if mini.q~=q then return end
-  if mini:IsMouseOver() then C_Timer.After(.5,later) return end -- reading: wait
   mini.cursor=pickNext(q.id); mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end
  end
- C_Timer.After(q.ok and 2 or 3.5,later)
+ C_Timer.After(q.ok and .8 or 1.4,later)
 end
 function L.toggleMini(on)
  if on==nil then on=not mini:IsShown() end

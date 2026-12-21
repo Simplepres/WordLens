@@ -100,6 +100,12 @@ def main():
     L.mini.mode = 'auto'; L.mini.q = None; L.mini.cursor = q.id; db.words[q.id].box = 1; db.words[q.id].S = None
     L.refreshMini()
     check(L.mini.q is not None and L.mini.q.options is not None, 'mini auto: a new word is asked as a choice')
+    wid = L.mini.q.id; seen0 = db.words[wid].seen; db.words[wid].seen = None; today0 = db.stats.today or 0
+    L.miniChoose(L.mini.q.right)
+    check(L.mini.q is not None and L.mini.q.answered is not None and L.mini.cursor == wid, 'mini auto: after the answer the same exercise stays, no card for the same word')
+    check((db.stats.today or 0) == today0 + 1, 'mini auto: one answer counts once')
+    L.miniChoose(L.mini.q.options[1])
+    check(L.mini.q is None or L.mini.q.id != wid, 'mini choice: a click after the answer moves on at once')
     L.mini.mode = 'radio'; L.radioStart()
     check(L.mini.radioPhase == 0 and L.mini.radioToken >= 1, 'mini radio: plays the word first')
     L.mini.radioPhase = 1; L.refreshMini()
