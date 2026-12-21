@@ -85,13 +85,13 @@ def main():
     src, tr, own = L.usage(p)
     if has:
         check(own is True and 'target' in src and '|cff' in src, f'usage: your own sentence, word highlighted ({src!r})')
-        check(tr and has[0].split('\t')[1][:10] in tr.replace('|cffd9d4ff', '').replace('|r', ''), f'usage: with its translation ({tr!r})')
+        check(tr and has[0].split('\t')[1][:10] in tr.replace('|cffcfe0ff', '').replace('|r', ''), f'usage: with its translation ({tr!r})')
     p2 = lua.table(row=find('target'), **{'from': 1, 'to': 2})
     src2, tr2, own2 = L.usage(p2)
     check(src2 and tr2 and not own2 and len(src2) <= 140, f'usage: a short game example otherwise ({src2!r} / {tr2!r})')
     check('|cff' in src2, 'usage: the word is highlighted in the example')
     check(len(src2.split()) >= 4, 'usage: a real sentence, not a label')
-    check('|cffd9d4ff' in tr, 'usage: the inflected translation is highlighted too (цель -> цели)')
+    check('|cffcfe0ff' in tr, 'usage: the inflected translation is highlighted too (цель -> цели)')
 
     # quest words: three words worth learning, not saved ones, not the most basic
     text = ('Travel to the ancient ruins and recover the sacred relics. The relics are guarded by '
@@ -281,6 +281,13 @@ def main():
     gf = L.sensesFor(pb)
     check(gf and any('porter' in [gf[i].words[k] for k in range(1, len(gf[i].words) + 1)] for i in range(1, len(gf) + 1)), 'English -> French meanings too (bear: porter)')
     db.target = 2
+    # French words too (French Wiktionary): ordre = порядок, приказ ...
+    pfr = lua.table(row='Order\tПорядок\tOrdre', **{'from': 3, 'to': 2})
+    db.source = 3
+    gfr = L.sensesFor(pfr)
+    allw = [gfr[i].words[k] for i in range(1, len(gfr) + 1) for k in range(1, len(gfr[i].words) + 1)] if gfr else []
+    check('порядок' in allw and 'приказ' in allw, f'French word meanings: ordre = {allw}')
+    db.source = 1
     # one dictionary for the account: a second character's words are merged in, the same word keeps
     # the better progress, XP adds up
     acc = lua.eval('{words = {{row = "a\\tA\\t", ["from"] = 1, to = 2, box = 2, ivl = 1}}, xp = 100, stats = {}}')
