@@ -2207,6 +2207,8 @@ local keyB=setting(20,152,(W-50)/2,28,function() db.key=db.key%3+1; change() end
 local sizeB=setting(30+(W-50)/2,152,(W-50)/2,28,function() db.scale=({[85]=100,[100]=115,[115]=130,[130]=85})[db.scale] or 100; change() end,'Масштаб окна и карточки перевода.')
 settings.ipaB=setting(20,208,(W-50)/2,28,function() db.ipa=({ru='en',en='ipa',ipa='off',off='ru'})[db.ipa] or 'ru'; change() end,'Как показывать произношение: русскими буквами, латиницей (EN), IPA или выключить.')
 settings.autoB=setting(30+(W-50)/2,208,(W-50)/2,28,function() db.autoSave=({off='3', ['3']='1', ['1']='off'})[db.autoSave] or 'off'; change() end,'Автоматически добавлять просмотренные слова в словарь: выкл., после 3 просмотров или сразу.')
+settings.setupB=button(settings,W-170,94,150,22,'Пройти настройку',function() book:Hide(); L.onboarding() end); settings.setupB.kind='ghost'
+settings.setupB.label:SetFont(FONT_MEDIUM,11,''); settings.setupB.tip='Языки, клавиша, цель на день и окна — по шагам'
 settings.goalB=setting(20,242,(W-50)/2,28,function() db.goal=({[5]=10,[10]=20,[20]=30,[30]=0,[0]=5})[db.goal or 10] or 10; L.updateGoalRing(); change() end,'Сколько повторений в день. Кольцо вокруг значка у миникарты заполняется до цели.')
 settings.voiceB=setting(30+(W-50)/2,242,(W-50)/2,28,function() if L.canSpeak() then local src=sourceLang(); L.speak(({'Hello, adventurer!','Привет, путник!','Bonjour, aventurier !'})[src],src) end end,'Проверить озвучку слов (встроенный синтез речи игры).')
 local toggles={}
@@ -2568,6 +2570,12 @@ function L.level(xp)
  local from,to=50*n*(n-1),50*(n+1)*n
  return n,xp-from,to-from
 end
+-- after the daily goal every answer is worth more: x1.2, and x1.5 after twice the goal
+function L.xpBonus()
+ local done,goal=L.goalProgress()
+ if goal<=0 or done<goal then return 1 end
+ return done>=2*goal and 1.5 or 1.2
+end
 function L.addXP(n)
  local before=L.level()
  db.xp=(db.xp or 0)+n
@@ -2586,7 +2594,8 @@ function L.wordLearned(w)
 end
 function L.feedback(ok,anchor)
  practice.combo=ok and (practice.combo or 0)+1 or 0
- practice.lastXP=ok and (10+((practice.combo or 0)>=5 and 5 or 0)) or 2
+ local base=ok and (10+((practice.combo or 0)>=5 and 5 or 0)) or 2
+ practice.lastXP=math.floor(base*L.xpBonus()+.5)
  L.addXP(practice.lastXP)
  if practice.inFlight then practice.flightReviews=(practice.flightReviews or 0)+1 end
  -- a right answer gets the green burst; a miss only a soft shake, no cross
@@ -2970,8 +2979,9 @@ function L.refreshMini()
  local total=goal>0 and goal or (done+due)
  mini.bar.target=(mini.bar:GetWidth() or 0)*math.min(1,done/math.max(1,total))
  local c=done>=total and total>0 and C.good or C.sub
- mini.today:SetText('Сегодня '..done..' / '..total); mini.today:SetTextColor(c[1],c[2],c[3])
- mini.stats:SetText('ур. '..L.level()..'  ·  '..(db.xp or 0)..' XP  ·  изучено '..L.learnedCount())
+ local bonus=L.xpBonus()
+ mini.today:SetText('Сегодня '..done..'/'..total..(bonus>1 and ('  +'..math.floor((bonus-1)*100+.5)..'% XP') or '')); mini.today:SetTextColor(c[1],c[2],c[3])
+ mini.stats:SetText('ур. '..L.level()..' · '..(db.xp or 0)..' XP · изуч. '..L.learnedCount())
  if n==0 then
   miniDir:Hide(); miniSpeak:Hide(); L.layoutMini(100)
   mini.word:SetText('Пока нет слов'); mini.hint:SetText('Зажми '..keyNames[db.key]..' над словом и нажми S'); mini.ex:Hide()
@@ -3150,6 +3160,90 @@ function L.toggleSnow()
  DEFAULT_CHAT_FRAME:AddMessage('|cffbfb5ffWordLens:|r снег '..(db.snow and 'включён' or 'выключен'))
 end
 L.season=season
+end
+
+do -- Onboarding: five short steps on the first start (again: /wl setup or the button in settings)
+local OW,OH=400,440
+local ob=panel(OW,OH); ob:SetFrameStrata('FULLSCREEN_DIALOG'); ob:SetPoint('CENTER',0,40); ob:EnableMouse(true); own[ob]=true
+ob:SetMovable(true); ob:RegisterForDrag('LeftButton'); ob:SetScript('OnDragStart',ob.StartMoving); ob:SetScript('OnDragStop',ob.StopMovingOrSizing)
+ob.hero=ob:CreateTexture(nil,'BACKGROUND',nil,-5); ob.hero:SetTexture(MEDIA..'Hero.tga')
+ob.hero:SetPoint('TOPLEFT'); ob.hero:SetPoint('TOPRIGHT'); ob.hero:SetHeight(120); ob.hero:SetTexCoord(0,1,0,(120*512/OW)/256)
+ob.fade=ob:CreateTexture(nil,'BACKGROUND',nil,-4); ob.fade:SetTexture(MEDIA..'Fade.tga'); ob.fade:SetPoint('BOTTOMLEFT',ob.hero); ob.fade:SetPoint('BOTTOMRIGHT',ob.hero); ob.fade:SetHeight(60)
+ob.fade:SetVertexColor(C.panel[1],C.panel[2],C.panel[3],1)
+ob.step=fontString(ob,11,C.sub); ob.step:SetPoint('TOPLEFT',24,-22)
+ob.title=fontString(ob,20,C.text,nil,true); ob.title:SetPoint('TOPLEFT',24,-62); ob.title:SetWidth(OW-48); ob.title:SetShadowColor(0,0,0,.8); ob.title:SetShadowOffset(1,-1)
+ob.text=fontString(ob,13,C.sub); ob.text:SetPoint('TOPLEFT',24,-92); ob.text:SetWidth(OW-48); ob.text:SetSpacing(3)
+local skip=button(ob,OW-40,14,26,26,'',function() db.onboarded=true; ob:Hide() end); L.iconize(skip,'close',true); skip.kind='ghost'; skip.tip='Пропустить'
+-- choices: big rows with a title and a hint; picked one is lit
+ob.opts={}
+for i=1,5 do
+ local b=button(ob,24,0,OW-48,40,'',function(self) if self.pick then self.pick() end; L.onbDraw() end)
+ b.leftAlign=true; b.label:SetFont(FONT_MEDIUM,13,''); b.label:SetWidth(OW-48-120)
+ b.sub=fontString(b,11,C.faint,'RIGHT'); b.sub:SetPoint('RIGHT',-14,0)
+ ob.opts[i]=b
+end
+ob.dots={}
+for i=1,5 do local t=ob:CreateTexture(nil,'ARTWORK'); t:SetTexture(MEDIA..'Dot.tga'); t:SetSize(7,7); t:SetPoint('BOTTOM',ob,'BOTTOM',(i-3)*14,30); ob.dots[i]=t end
+local back=button(ob,24,OH-60,100,32,'Назад',function() ob.i=math.max(1,ob.i-1); L.onbDraw() end); back.kind='ghost'; L.iconize(back,'prev')
+local nextB=button(ob,OW-24-140,OH-60,140,32,'Дальше',function()
+ if ob.i<5 then ob.i=ob.i+1; L.onbDraw() else db.onboarded=true; ob:Hide(); if db.miniOn then L.toggleMini(true) end end
+end)
+nextB.kind='good'
+local KEYS={{'Alt','держи Alt и наводи'},{'Ctrl','держи Ctrl и наводи'},{'Shift','держи Shift и наводи'}}
+local STEPS={
+ {'Что учим?','Выбери язык текста в игре и язык перевода. Поменять можно в любой момент в настройках.',function()
+  local pairs={{1,2,'Английский → русский','EN → RU'},{3,2,'Французский → русский','FR → RU'},{2,1,'Русский → английский','RU → EN'},{1,3,'Английский → французский','EN → FR'}}
+  local o={}
+  for _,p in ipairs(pairs) do o[#o+1]={p[3],p[4],function() db.source=p[1]; db.target=p[2]; change() end,sourceLang()==p[1] and db.target==p[2],'lang'} end
+  return o
+ end},
+ {'Как переводить','Зажми клавишу и наведи курсор на любой текст: подсказку, задание, предмет. Слово подсветится, рядом появится перевод.',function()
+  local o={}
+  for i,k in ipairs(KEYS) do o[#o+1]={k[1],k[2],function() db.key=i; change() end,db.key==i,'type'} end
+  o[#o+1]={'Нажал — включено','без удержания: '..keyNames[db.key]..' включает и выключает',function() db.toggleKey=not db.toggleKey; change() end,db.toggleKey,'pin'}
+  return o
+ end},
+ {'Сколько в день?','Цель на день: кольцо вокруг значка у миникарты заполняется, а после цели каждый ответ даёт больше опыта.',function()
+  local o={}
+  for _,g in ipairs({{5,'Лёгкий','5 слов · ~3 мин'},{10,'Обычный','10 слов · ~6 мин'},{20,'Серьёзный','20 слов · ~12 мин'},{30,'Интенсив','30 слов · ~20 мин'}}) do
+   o[#o+1]={g[2],g[3],function() db.goal=g[1]; L.updateGoalRing(); change() end,(db.goal or 10)==g[1],'goal'}
+  end
+  return o
+ end},
+ {'Где повторять','Отметь, что включить. Всё это есть и в настройках.',function()
+  return {
+   {'Мини-окно на экране','повторять на ходу',function() db.miniOn=not db.miniOn; if not db.miniOn then L.toggleMini(false) end end,db.miniOn,'pin'},
+   {'Слова из заданий','3 слова из текста квеста',function() db.questWords=not (db.questWords~=false); change() end,db.questWords~=false,'quest'},
+   {'Повторять в полёте','кнопка на грифоне',function() db.flightPrompt=(db.flightPrompt==false) and true or false end,db.flightPrompt~=false,'plane'},
+   {'Снег зимой','15 декабря — 15 января',function() local on=(db.snow==nil and L.season()) or db.snow==true; db.snow=not on; L.applySnow() end,(db.snow==nil and L.season()) or db.snow==true,'sparkles'},
+  }
+ end},
+ {'Готово!','Попробуй прямо сейчас: зажми %s и наведи на любое слово. S или «+» — добавить в словарь. За верные ответы — опыт и уровни, за 5-й уровень слова — «выучено».',function() return {} end},
+}
+function L.onbDraw()
+ local st=STEPS[ob.i]
+ ob.step:SetText('Шаг '..ob.i..' из 5')
+ ob.title:SetText(st[1]); ob.text:SetText(st[2]:format(keyNames[db.key]))
+ local opts=st[3]()
+ local y=92+ob.text:GetStringHeight()+16
+ if type(y)~='number' then y=140 end
+ for i,b in ipairs(ob.opts) do
+  local o=opts[i]
+  b:SetShown(o~=nil)
+  if o then
+   b:ClearAllPoints(); b:SetPoint('TOPLEFT',24,-y); y=y+46
+   b.label:SetText(o[1]); b.sub:SetText(o[2]); b.pick=o[3]
+   L.iconize(b,o[4] and 'yes' or o[5]); setOn(b,o[4] and true or false)
+  end
+ end
+ for i,t in ipairs(ob.dots) do local c=i==ob.i and C.accentText or (i<ob.i and C.good or {.35,.33,.31}); t:SetVertexColor(c[1],c[2],c[3]) end
+ back:SetShown(ob.i>1)
+ nextB.label:SetText(ob.i<5 and 'Дальше' or 'Начать'); L.iconize(nextB,ob.i<5 and 'next' or 'yes'); L.paint(nextB)
+end
+function L.onboarding()
+ ob.i=1; skinPanel(ob); ob:Show(); L.onbDraw()
+end
+L.onbPanel=ob
 end
 
 refresh=function()
@@ -4033,7 +4127,10 @@ function L.goalCheck()
  local done,goal=L.goalProgress()
  if goal>0 and done>=goal and db.goalDone~=today() then
   db.goalDone=today()
-  L.toast.show('Цель на сегодня выполнена','Повторено '..done..' из '..goal..'. Так держать!','goal')
+  L.toast.show('Цель на сегодня выполнена','Продолжай: до конца дня опыт +20%, после '..(2*goal)..' — +50%.','goal')
+ elseif goal>0 and done>=2*goal and db.goal2Done~=today() then
+  db.goal2Done=today()
+  L.toast.show('Двойная цель!','Опыт за ответы сегодня +50%. Ты в ударе.','flame')
  end
  L.updateGoalRing()
 end
@@ -4318,6 +4415,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
   elseif msg=='fr' or msg=='gender' then practice.mode='gender'; practice.question=nil; open(2)
   elseif msg=='mini' then L.toggleMini()
   elseif msg=='snow' then L.toggleSnow()
+  elseif msg=='setup' then L.onboarding()
   elseif msg=='debug' then
    db.debug=not db.debug
    DEFAULT_CHAT_FRAME:AddMessage('|cffbfb5ffWordLens:|r отладка '..(db.debug and 'включена: держи '..keyNames[db.key]..' над текстом, который не переводится' or 'выключена'))
@@ -4326,6 +4424,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
  events:SetScript('OnUpdate',update)
  if db.miniOn then L.toggleMini(true) end
  L.applySnow()
+ if not db.onboarded then C_Timer.After(2,function() if not db.onboarded then L.onboarding() end end) end
  -- a gentle reminder once per session
  local due=dueCount()
  if due>0 then DEFAULT_CHAT_FRAME:AddMessage('|cffbfb5ffWordLens:|r к повторению '..due..' сл. — /wl или книга у миникарты.') end
