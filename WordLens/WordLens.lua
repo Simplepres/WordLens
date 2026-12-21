@@ -17,7 +17,7 @@ local FONT_IPA='Interface\\AddOns\\WordLens\\Fonts\\NotoSans-IPA.ttf'
 do
  local warm=CreateFrame('Frame',nil,UIParent); warm:SetSize(1,1); warm:SetPoint('TOPLEFT',-100,100); warm:SetAlpha(0)
  for _,file in ipairs({FONT,FONT_MEDIUM,FONT_IPA}) do
-  for _,size in ipairs({11,12,13,17,19,24}) do
+  for _,size in ipairs({10,11,12,13,14,15,17,19,24,30}) do
    local t=warm:CreateFontString(nil,'OVERLAY'); t:SetFont(file,size,''); t:SetText('Aa Яя Éé 0 ɛɔʁʃˈ'); t:SetPoint('TOPLEFT')
   end
  end
@@ -1553,7 +1553,7 @@ L.lookupWord,L.variants,L.examples_for,L.fold=lookupWord,variants,examples,fold
 -- for panels, 7 for controls), a soft shadow, generous spacing (4/8/12/16/24).
 local MEDIA='Interface\\AddOns\\WordLens\\Media\\'
 local C={
- panel={.072,.082,.118,.97},   -- deep night blue, like the winter banner
+ panel={.072,.082,.118,.985},   -- deep night blue, like the winter banner
  raised={.118,.133,.185,1},    -- controls
  hover={.160,.180,.245,1},
  line={1,1,1,.09},
@@ -1876,8 +1876,18 @@ book.hero:SetTexture(MEDIA..'Hero.tga'); book.hero:SetTexCoord(0,1,0,171/256)
 book.hero:SetPoint('TOPLEFT',0,0); book.hero:SetPoint('TOPRIGHT',0,0); book.hero:SetHeight(W/3)
 local heading=fontString(book,17,C.text,nil,true); heading:SetPoint('TOPLEFT',24,-20); heading:SetText('WordLens')
 heading:SetShadowColor(0,0,0,.8); heading:SetShadowOffset(1,-1)
-local sub=fontString(book,12,C.sub); sub:SetPoint('TOPLEFT',24,-42); sub:SetWidth(W-80)
+local sub=fontString(book,12,{.86,.90,.98}); sub:SetPoint('TOPLEFT',24,-42); sub:SetWidth(W-80); sub:SetShadowColor(0,0,0,.95); sub:SetShadowOffset(1,-1)
 local closeB=button(book,W-48,16,28,28,'×',function() book:Hide() end); closeB.kind='ghost'
+do -- today's goal as a thin line under the header: it grows with every answer
+ local tr=book:CreateTexture(nil,'ARTWORK'); tr:SetColorTexture(1,1,1,.12); tr:SetPoint('TOPLEFT',24,-58); tr:SetSize(W-48,2)
+ local fl=book:CreateTexture(nil,'ARTWORK',nil,1); fl:SetPoint('TOPLEFT',tr,'TOPLEFT'); fl:SetHeight(2)
+ function L.updateGoalBar()
+  local done,goal=L.goalProgress()
+  if goal<=0 then tr:Hide(); fl:Hide() return end
+  tr:Show(); local k=math.min(1,done/goal); fl:SetShown(k>0); fl:SetWidth(math.max(1,(W-48)*k))
+  local c=done>=goal and C.good or C.accentText; fl:SetColorTexture(c[1],c[2],c[3],1)
+ end
+end
 local pages,tabs={},{}
 local pageID=1
 for i=1,4 do pages[i]=CreateFrame('Frame',nil,book); pages[i]:SetAllPoints(book) end
@@ -1952,7 +1962,7 @@ local modeGender=button(practice,20+(modeW+6)*3,100,modeW,28,'Род (FR)',funct
 modeGender.tip='Французский: le или la, un или une'
 practice.modeVerbs=button(practice,20+(modeW+6)*4,100,modeW,28,'Глаголы',function() setMode('verbs') end)
 practice.modeVerbs.tip='Французские глаголы: спряжение (je, il, vous, ils)'
-local dirB=button(practice,W-118,146,98,24,'',function() practice.reverse=not practice.reverse; practice.question=nil; practice.shown=false; refresh() end)
+local dirB=button(practice,W-118,104,98,28,'',function() practice.reverse=not practice.reverse; practice.question=nil; practice.shown=false; refresh() end)
 dirB.tip='Направление: с изучаемого языка или на него'
 local qWord=fontString(practice,30,C.text,'CENTER',true); qWord:SetPoint('TOPLEFT',20,-176); qWord:SetWidth(W-40)
 practice.ipa=fontString(practice,13,C.accentText,'CENTER'); practice.ipa:SetFont(FONT_IPA,13,''); practice.ipa:SetPoint('TOPLEFT',20,-206); practice.ipa:SetWidth(W-40)
@@ -2496,7 +2506,47 @@ end
 dotRow:SetScript('OnEnter',function(f) if f.tip then GameTooltip:SetOwner(f,'ANCHOR_TOP'); GameTooltip:SetText(f.tip,1,1,1,1,true); GameTooltip:Show() end end)
 dotRow:SetScript('OnLeave',function() GameTooltip:Hide() end)
 L.dotRow=dotRow
-practice.modeSeg=segmented(practice,20,104,W-40,32,{modeAuto,modeCards,modeTest,modeType,modeCloze,modeGender,practice.modeVerbs})
+do -- the exercise is chosen from a menu ("Авто ▾"), so the card gets the room of a whole row
+ local all={modeAuto,modeCards,modeTest,modeType,modeCloze,modeGender,practice.modeVerbs}
+ local icons={[modeAuto]='auto',[modeCards]='cards',[modeTest]='choice',[modeType]='type',[modeCloze]='cloze',[modeGender]='gender',[practice.modeVerbs]='lang'}
+ local subs={[modeAuto]='по уровню слова',[modeCards]='помнишь перевод?',[modeTest]='один из четырёх',[modeType]='напиши сам',[modeCloze]='слово в предложении',[modeGender]='le или la',[practice.modeVerbs]='спряжение'}
+ local mb=button(practice,20,104,150,28,'Авто',function() L.bookMenu() end); mb.kind='glass'; mb.leftAlign=true
+ mb.label:SetFont(FONT_MEDIUM,12,''); iconize(mb,'auto'); mb.tip='Упражнение'
+ mb.chev=mb:CreateTexture(nil,'OVERLAY'); mb.chev:SetSize(10,10); mb.chev:SetPoint('RIGHT',-9,0); mb.chev:SetTexture(MEDIA..'Icons\\down.tga')
+ local m=CreateFrame('Frame',nil,practice); m:SetFrameStrata('FULLSCREEN'); m:SetPoint('TOPLEFT',mb,'BOTTOMLEFT',0,-4); m:SetWidth(230)
+ m.fill=nineSlice(m,'FillSmall.tga',32,8,0,'BACKGROUND',0); m.shade=nineSlice(m,'Shadow.tga',64,24,10,'BACKGROUND',-1)
+ m:EnableMouse(true); m:Hide()
+ for _,b in ipairs(all) do
+  b:SetParent(m); b.leftAlign=true; b.kind=nil; b.label:SetWidth(80)
+  b.sub=b.sub or fontString(b,10,C.faint,'RIGHT'); b.sub:SetPoint('RIGHT',-10,0); b.sub:SetText(subs[b])
+  b:HookScript('OnClick',function() m:Hide() end)
+ end
+ local vis=all
+ practice.modeSeg={layout=function(list)
+  vis=list
+  for _,b in ipairs(all) do b:Hide() end
+  for i,b in ipairs(list) do b:ClearAllPoints(); b:SetPoint('TOPLEFT',m,'TOPLEFT',4,-(4+(i-1)*28)); b:SetSize(222,26); b:Show() end
+  m:SetHeight(8+#list*28)
+ end}
+ practice.modeSeg.layout(all)
+ function L.bookMenu()
+  if m:IsShown() then m:Hide() return end
+  m.fill:color(.065,.075,.11,.98); m.shade:color(0,0,0,.5); m:Show()
+ end
+ -- the button shows the current exercise with its icon
+ function L.bookModeLabel()
+  local cur=practice.auto and modeAuto or nil
+  if not cur then for _,b in ipairs(vis) do if b.on then cur=b break end end end
+  cur=cur or modeCards
+  mb.label:SetText(cur.label:GetText()); iconize(mb,icons[cur])
+  local c=C.faint; mb.chev:SetVertexColor(c[1],c[2],c[3])
+ end
+ m:SetScript('OnShow',function(f) f.armed=false; C_Timer.After(.05,function() f.armed=true end) end)
+ m:SetScript('OnUpdate',function(f)
+  if f.armed and (IsMouseButtonDown('LeftButton') or IsMouseButtonDown('RightButton')) and not f:IsMouseOver() and not mb:IsMouseOver() then f:Hide() end
+ end)
+ practice:HookScript('OnHide',function() m:Hide() end)
+end
 -- practice page helpers (kept out of refresh: Lua allows it only 60 upvalues)
 function L.frModes()
  -- French modes only for someone who uses French
@@ -2518,7 +2568,7 @@ function L.layoutPractice(mode,n)
  do
   local PH=H-80
   local bottom=({cards=PH-152,test=PH-212,verbs=PH-212,cloze=PH-212,gender=PH-106,type=PH-154})[mode] or PH-152
-  local top=176
+  local top=146
   local items={{qWord,0},{practice.ipa,4},{qInfo,6},{qContext,10},{qAnswer,12},{qExample,8}}
   local total,first=0,true
   for _,it in ipairs(items) do
@@ -3532,7 +3582,7 @@ refresh=function()
  local n=#db.words
  local due=dueCount()
  sub:SetText(L.headerLine(langs[sourceLang()],langs[db.target]))
- L.updateGoalRing()
+ L.updateGoalRing(); L.updateGoalBar()
  setOn(tabs[2],pageID==2); tabs[2].label:SetText(due>0 and ('Практика ('..due..')') or 'Практика')
  tabs[3].label:SetText(#db.npcLog>0 and ('Диалоги ('..#db.npcLog..')') or 'Диалоги')
  L.drawList(n)
@@ -3541,6 +3591,7 @@ refresh=function()
  local au=practice.auto
  setOn(modeCards,mode=='cards' and not au); setOn(modeTest,mode=='test' and not au); setOn(modeType,mode=='type' and not au); setOn(modeGender,mode=='gender'); setOn(practice.modeVerbs,mode=='verbs')
  setOn(practice.modeAuto,au and true or false)
+ L.bookModeLabel()
  for _,b in pairs(cardButtons) do b:SetShown(mode=='cards' and n>0) end
  cardButtons.prev:Hide(); cardButtons.next:Hide()
  for _,b in pairs(testButtons) do b:SetShown(false) end
