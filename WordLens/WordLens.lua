@@ -2767,12 +2767,12 @@ for k=1,4 do
 end
 -- typing: a rounded field with a round check button inside
 local mi=CreateFrame('EditBox',nil,mini); mi:SetAutoFocus(false); mi:SetPoint('TOPLEFT',14,-BY); mi:SetSize(MW-28,BH+2)
-mi:SetFont(FONT,14,''); mi:SetTextInsets(18,104,0,0); mi:SetTextColor(C.text[1],C.text[2],C.text[3]); own[mi]=true
+mi:SetFont(FONT,14,''); mi:SetTextInsets(18,112,0,0); mi:SetTextColor(C.text[1],C.text[2],C.text[3]); own[mi]=true
 mi.pill=nineSlice(mi,'Fill.tga',64,15,0,'BACKGROUND',-6); mi.ring=nineSlice(mi,'Line.tga',64,15,0,'BORDER',-6)
 mi.hint=fontString(mi,12,C.faint); mi.hint:SetPoint('LEFT',18,0); mi.hint:SetText('Впиши перевод')
 mi.go=button(mi,0,0,24,24,'',function() L.miniType(mi:GetText()) end); mi.go:ClearAllPoints(); mi.go:SetPoint('RIGHT',-3,0)
 mi.go:SetFrameLevel(mi:GetFrameLevel()+2); mi.go.tip='Проверить (Enter)'
-mi.skip=button(mi,0,0,62,22,'Не знаю',function() L.miniSkip() end); mi.skip:ClearAllPoints(); mi.skip:SetPoint('RIGHT',mi.go,'LEFT',-4,0)
+mi.skip=button(mi,0,0,70,22,'Не знаю',function() L.miniSkip() end); mi.skip:ClearAllPoints(); mi.skip:SetPoint('RIGHT',mi.go,'LEFT',-4,0)
 mi.skip:SetFrameLevel(mi:GetFrameLevel()+2); mi.skip.kind='ghost'; mi.skip.label:SetFont(FONT_MEDIUM,11,''); mi.skip.tip='Показать перевод и дальше'
 function L.paintMiniInput()
  local q=mini.tq
@@ -2783,7 +2783,10 @@ function L.paintMiniInput()
  local t=mi:GetText(); mi.hint:SetShown((t==nil or t=='') and not mi:HasFocus() and not (q and q.answered))
  mi.go.kind=((t and t~='') or (q and q.answered)) and 'good' or nil
  iconize(mi.go,(q and q.answered) and 'next' or 'yes',true)
+ mi.go.tip=(q and q.answered) and 'Дальше (Enter)' or 'Проверить (Enter)'
  mi.skip:SetShown(not (q and q.answered))
+ local w=mi.skip.label.GetUnboundedStringWidth and mi.skip.label:GetUnboundedStringWidth() or mi.skip.label:GetStringWidth()
+ if type(w)=='number' then mi.skip:SetWidth(math.floor(w+22)) end
 end
 function L.miniSkip()
  local q=mini.tq
@@ -2793,9 +2796,7 @@ function L.miniSkip()
  q.answered=''; q.ok=false; q.skipped=true
  grade(q.id,false)
  L.refreshMini(); if book:IsShown() then refresh() end
- C_Timer.After(2.6,function()
-  if mini.tq==q then mini.cursor=pickNext(q.id); mini.tq=nil; mi:SetText(''); L.refreshMini() end
- end)
+ mi:SetFocus() -- Enter moves on
 end
 mi:SetScript('OnEditFocusGained',function() L.paintMiniInput() end)
 mi:SetScript('OnEditFocusLost',function() L.paintMiniInput() end)
@@ -2816,10 +2817,7 @@ function L.miniType(text)
  q.answered=text; q.ok=ok
  grade(q.id,ok); L.feedback(ok,mini.word)
  L.refreshMini(); if book:IsShown() then refresh() end
- local had=mi:HasFocus()
- C_Timer.After(ok and 1.1 or 2.4,function()
-  if mini.tq==q then mini.cursor=pickNext(q.id); mini.tq=nil; mi:SetText(''); L.refreshMini(); if had then mi:SetFocus() end end
- end)
+ -- no timer: the answer and the example stay until Enter (or the arrow in the field)
 end
 local grip=CreateFrame('Button',nil,mini); grip:SetSize(14,14); grip:SetPoint('BOTTOMRIGHT',-3,3); grip:SetFrameLevel(mini:GetFrameLevel()+5)
 grip.tex=grip:CreateTexture(nil,'OVERLAY'); grip.tex:SetAllPoints(); grip.tex:SetTexture(MEDIA..'Grip.tga'); grip.tex:SetVertexColor(1,1,1,.25)
@@ -3049,9 +3047,12 @@ function L.miniChoose(value)
  q.answered=value; q.ok=value==q.right
  grade(q.id,q.ok); L.feedback(q.ok,mini.word)
  L.refreshMini()
- C_Timer.After(q.ok and .9 or 1.8,function()
-  if mini.q==q then mini.cursor=pickNext(q.id); mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end end
- end)
+ local function later()
+  if mini.q~=q then return end
+  if mini:IsMouseOver() then C_Timer.After(.5,later) return end -- reading: wait
+  mini.cursor=pickNext(q.id); mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end
+ end
+ C_Timer.After(q.ok and 2 or 3.5,later)
 end
 function L.toggleMini(on)
  if on==nil then on=not mini:IsShown() end
@@ -4332,6 +4333,49 @@ local function logNpc(speaker,text)
 end
 L.logNpc=logNpc
 local events=CreateFrame('Frame')
+-- Merge one character's old data into the account: the same word (row, from, to) keeps the
+-- better progress; recent words, look counts, XP and achievements add up; settings come from the
+-- first character that is merged.
+function L.mergeCharacter(acc,ch)
+ acc.words=acc.words or {}
+ local firstChar=not acc.mergedAny
+ local index={}
+ for i,w in ipairs(acc.words) do index[(w.from or 0)..':'..(w.to or 0)..':'..(w.row or '')]=i end
+ for _,w in ipairs(ch.words or {}) do
+  local k=(w.from or 0)..':'..(w.to or 0)..':'..(w.row or '')
+  local i=index[k]
+  if not i then acc.words[#acc.words+1]=w; index[k]=#acc.words
+  else
+   local a=acc.words[i]
+   if (w.ivl or 0)>(a.ivl or 0) or (w.box or 1)>(a.box or 1) then a.box,a.ivl,a.ease,a.due=w.box,w.ivl,w.ease,w.due end
+   a.right=(a.right or 0)+(w.right or 0); a.wrong=(a.wrong or 0)+(w.wrong or 0)
+   a.context=a.context or w.context; a.learned=a.learned or w.learned
+   if (w.seen or '')>(a.seen or '') then a.seen=w.seen end
+  end
+ end
+ acc.recent=acc.recent or {}
+ local have={}
+ for _,r in ipairs(acc.recent) do have[(r.from or 0)..':'..(r.to or 0)..':'..(r.row or '')]=true end
+ for _,r in ipairs(ch.recent or {}) do local k=(r.from or 0)..':'..(r.to or 0)..':'..(r.row or ''); if not have[k] then acc.recent[#acc.recent+1]=r; have[k]=true end end
+ acc.seen=acc.seen or {}
+ for k,v in pairs(ch.seen or {}) do acc.seen[k]=(acc.seen[k] or 0)+v end
+ acc.xp=(acc.xp or 0)+(ch.xp or 0)
+ acc.achievements=acc.achievements or {}
+ for k,v in pairs(ch.achievements or {}) do acc.achievements[k]=acc.achievements[k] or v end
+ local st,cs=acc.stats or {},ch.stats or {}
+ st.streak=math.max(st.streak or 0,cs.streak or 0)
+ if cs.day and (not st.day or cs.day>st.day) then st.day=cs.day; st.today=math.max(st.today or 0,cs.today or 0) end
+ acc.stats=st
+ if firstChar then
+  for k,v in pairs(ch) do
+   if acc[k]==nil and k~='words' and k~='recent' and k~='seen' and k~='stats' and k~='xp' and k~='achievements' then acc[k]=v end
+  end
+  for _,k in ipairs({'source','target','key','toggleKey','goal','scale','ipa','autoSave','miniOn','miniPos','miniMode','miniW','miniH','onboarded'}) do
+   if ch[k]~=nil then acc[k]=ch[k] end
+  end
+ end
+ acc.mergedAny=true
+end
 events:RegisterEvent('PLAYER_LOGIN')
 events:RegisterEvent('CHAT_MSG_MONSTER_SAY')
 events:RegisterEvent('CHAT_MSG_MONSTER_YELL')
@@ -4348,8 +4392,14 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
   else logNpc(a2,a1) end
   return
  end
- WordLensDB=WordLensDB or {source=0,target=locale==2 and 1 or 2,key=1,words={}}
- db=WordLensDB
+ -- One dictionary for the whole account: every character sees the same words, progress, XP and
+ -- settings (WordLensAccountDB). Each character's old per-character data is merged in once.
+ WordLensAccountDB=WordLensAccountDB or {source=0,target=locale==2 and 1 or 2,key=1,words={}}
+ db=WordLensAccountDB
+ if WordLensDB and not WordLensDB.mergedIntoAccount then
+  pcall(L.mergeCharacter,db,WordLensDB)
+  WordLensDB={mergedIntoAccount=true,backup=WordLensDB} -- the old copy stays, just in case
+ end
  db.words=db.words or {}
  db.recent=db.recent or {}
  db.stats=db.stats or {}
