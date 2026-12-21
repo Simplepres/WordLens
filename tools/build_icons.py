@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""WordLens icons: line icons from Lucide (ISC license) and the addon's own logo.
+
+    python3 tools/build_icons.py [path/to/lucide-static/icons]
+
+Media/Icons/<name>.tga  32x32 white line icons (tinted in game), Lucide, 2 px stroke
+Media/Logo.tga          64x64 addon logo: a lens over the letters A and Я, violet
+Media/LogoRound.tga     64x64 round minimap button with its own dark rim
+Media/Ring.tga          64x64 soft ring (answer burst, minimap hover)
+The lucide-static icons come from npm (npm pack lucide-static).
+"""
+from pathlib import Path
+import io
+import math
+import sys
+
+import cairocffi as cairo
+import cairosvg
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent / 'WordLens'  # the addon folder
+MEDIA = ROOT / 'Media'
+ICONS = {  # file name in the addon : Lucide icon
+    'book': 'book-open', 'practice': 'graduation-cap', 'dialogs': 'messages-square',
+    'settings': 'settings', 'cards': 'layers', 'choice': 'list-checks', 'type': 'keyboard',
+    'gender': 'venus-and-mars', 'prev': 'chevron-left', 'next': 'chevron-right', 'show': 'eye',
+    'hide': 'eye-off', 'yes': 'check', 'no': 'x', 'close': 'x', 'pin': 'pin', 'unpin': 'pin-off',
+    'plane': 'plane', 'trophy': 'trophy', 'sparkles': 'sparkles', 'flame': 'flame',
+    'repeat': 'rotate-ccw', 'plus': 'plus', 'swap': 'arrow-left-right', 'lang': 'languages',
+    'star': 'star', 'search': 'search',
+}
+VIOLET = (0.545, 0.486, 0.965)
+INDIGO = (0.33, 0.27, 0.80)
+
+
+def save_tga(img, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(path, compression=None)
+
+
+def icon(svg_path, size=32):
+    svg = svg_path.read_text().replace('currentColor', '#ffffff')
+    png = cairosvg.svg2png(bytestring=svg.encode(), output_width=size, output_height=size)
+    return Image.open(io.BytesIO(png)).convert('RGBA')
+
+
+def surface_to_image(surface, size):
+    a = np.frombuffer(surface.get_data(), np.uint8).reshape(size, size, 4).astype(np.float32)
+    alpha = a[:, :, 3:4]
+    rgb = np.where(alpha > 0, a[:, :, :3] * 255.0 / np.maximum(alpha, 1), 0)  # un-premultiply
+    bgr = rgb[:, :, ::-1]
+    return Image.fromarray(np.concatenate([bgr, alpha], axis=2).astype(np.uint8), 'RGBA')
+
+
+def logo(size=64, rim=False):
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    c = cairo.Context(s)
+    k = size / 64
+    if rim:  # round button with a dark rim (the minimap draws no frame of its own here)
+        c.arc(32 * k, 32 * k, 31 * k, 0, 2 * math.pi)
+        c.set_source_rgba(0.08, 0.075, 0.07, 1); c.fill()
+        r = 27.5
+    else:
+        r = 30
+    g = cairo.LinearGradient(0, 0, size, size)
+    g.add_color_stop_rgb(0, *VIOLET); g.add_color_stop_rgb(1, *INDIGO)
+    c.arc(32 * k, 32 * k, r * k, 0, 2 * math.pi); c.set_source(g); c.fill()
+    # soft light from the top
+    hl = cairo.LinearGradient(0, 4 * k, 0, 34 * k)
+    hl.add_color_stop_rgba(0, 1, 1, 1, .22); hl.add_color_stop_rgba(1, 1, 1, 1, 0)
+    c.arc(32 * k, 32 * k, r * k, 0, 2 * math.pi); c.set_source(hl); c.fill()
+    # the lens: a ring with a handle
+    c.set_source_rgba(1, 1, 1, 1); c.set_line_width(4.2 * k); c.set_line_cap(cairo.LINE_CAP_ROUND)
+    cx, cy, lr = 28.5 * k, 28 * k, 14.5 * k
+    c.arc(cx, cy, lr, 0, 2 * math.pi); c.stroke()
+    c.move_to(cx + lr * .72, cy + lr * .72); c.line_to(46 * k, 46 * k); c.set_line_width(5.2 * k); c.stroke()
+    # A and Я inside the lens
+    face = str(ROOT / 'Fonts' / 'Geist-Medium.ttf')
+    try:
+        from PIL import ImageFont, ImageDraw
+        img = surface_to_image(s, size)
+        d = ImageDraw.Draw(img)
+        f = ImageFont.truetype(face, int(13 * k))
+        d.text((cx - 8.8 * k, cy - 8.2 * k), 'A', font=f, fill=(255, 255, 255, 255))
+        d.text((cx + 0.6 * k, cy - 8.2 * k), 'Я', font=f, fill=(225, 220, 255, 255))
+        return img
+    except OSError:
+        return surface_to_image(s, size)
+
+
+def ring(size=64):
+    # a soft white ring: the burst on a right answer and the minimap hover
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    c = cairo.Context(s)
+    for w, a in ((9, .18), (6, .35), (3.2, 1)):
+        c.set_line_width(w); c.set_source_rgba(1, 1, 1, a)
+        c.arc(size / 2, size / 2, size / 2 - 6, 0, 2 * math.pi); c.stroke()
+    return surface_to_image(s, size)
+
+
+def main():
+    src = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/tmp/fonts/lucide/package/icons')
+    for name, lucide in ICONS.items():
+        path = src / f'{lucide}.svg'
+        if not path.exists():
+            path = src / 'languages.svg'
+        save_tga(icon(path), MEDIA / 'Icons' / f'{name}.tga')
+    save_tga(logo(64), MEDIA / 'Logo.tga')
+    save_tga(logo(64, rim=True), MEDIA / 'LogoRound.tga')
+    save_tga(ring(), MEDIA / 'Ring.tga')
+    print('icons written:', len(ICONS) + 3)
+
+
+if __name__ == '__main__':
+    main()
