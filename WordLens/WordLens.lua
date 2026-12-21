@@ -1874,19 +1874,42 @@ own[book]=true
 book.hero=book:CreateTexture(nil,'BACKGROUND',nil,-5)
 book.hero:SetTexture(MEDIA..'Hero.tga'); book.hero:SetTexCoord(0,1,0,171/256)
 book.hero:SetPoint('TOPLEFT',0,0); book.hero:SetPoint('TOPRIGHT',0,0); book.hero:SetHeight(W/3)
-local heading=fontString(book,17,C.text,nil,true); heading:SetPoint('TOPLEFT',24,-20); heading:SetText('WordLens')
+local heading=fontString(book,17,C.text,nil,true); heading:SetPoint('TOPLEFT',24,-21); heading:SetText('WordLens')
 heading:SetShadowColor(0,0,0,.8); heading:SetShadowOffset(1,-1)
-local sub=fontString(book,12,{.86,.90,.98}); sub:SetPoint('TOPLEFT',24,-42); sub:SetWidth(W-80); sub:SetShadowColor(0,0,0,.95); sub:SetShadowOffset(1,-1)
+local sub=fontString(book,12,C.sub); sub:SetPoint('TOPLEFT',24,-42); sub:SetWidth(W-80); sub:Hide() -- kept for /wl status text
 local closeB=button(book,W-48,16,28,28,'×',function() book:Hide() end); closeB.kind='ghost'
-do -- today's goal as a thin line under the header: it grows with every answer
- local tr=book:CreateTexture(nil,'ARTWORK'); tr:SetColorTexture(1,1,1,.12); tr:SetPoint('TOPLEFT',24,-58); tr:SetSize(W-48,2)
- local fl=book:CreateTexture(nil,'ARTWORK',nil,1); fl:SetPoint('TOPLEFT',tr,'TOPLEFT'); fl:SetHeight(2)
- function L.updateGoalBar()
+do -- progress in a dark pill beside the title: the banner art stays free of text
+ local pill=CreateFrame('Frame',nil,book); pill:SetHeight(24); pill:SetPoint('LEFT',heading,'RIGHT',12,-1); control(pill)
+ pill:EnableMouse(true); own[pill]=true
+ local function txt(size,col) local f=pill:CreateFontString(nil,'OVERLAY'); f:SetFont(FONT_MEDIUM,size,''); f:SetTextColor(col[1],col[2],col[3]); return f end
+ local function icon(name) local t=pill:CreateTexture(nil,'OVERLAY'); t:SetSize(12,12); t:SetTexture(ICONS..name..'.tga'); return t end
+ pill.lv=txt(11,C.text)
+ pill.track=pill:CreateTexture(nil,'ARTWORK'); pill.track:SetColorTexture(1,1,1,.14); pill.track:SetSize(54,4)
+ pill.fillT=pill:CreateTexture(nil,'ARTWORK',nil,1); pill.fillT:SetHeight(4); pill.fillT:SetPoint('LEFT',pill.track,'LEFT')
+ pill.goalI=icon('goal'); pill.goal=txt(11,C.text)
+ pill.flameI=icon('flame'); pill.flame=txt(11,C.text)
+ local function w(f) local v=f:GetStringWidth(); return type(v)=='number' and v or 30 end
+ function L.updateHeader()
+  pill.fill:color(.02,.03,.07,.62); pill.edge:color(1,1,1,.08)
+  local n,cur,need=L.level()
   local done,goal=L.goalProgress()
-  if goal<=0 then tr:Hide(); fl:Hide() return end
-  tr:Show(); local k=math.min(1,done/goal); fl:SetShown(k>0); fl:SetWidth(math.max(1,(W-48)*k))
-  local c=done>=goal and C.good or C.accentText; fl:SetColorTexture(c[1],c[2],c[3],1)
+  local streak=db.stats.streak or 0
+  pill.lv:SetText('Ур. '..n)
+  pill.fillT:SetWidth(math.max(1,54*math.min(1,cur/math.max(1,need)))); pill.fillT:SetColorTexture(C.accentText[1],C.accentText[2],C.accentText[3],1)
+  pill.goal:SetText(goal>0 and (done..' / '..goal) or tostring(done))
+  local gc=goal>0 and done>=goal and C.good or C.accentText
+  pill.goalI:SetVertexColor(gc[1],gc[2],gc[3]); pill.goal:SetTextColor(goal>0 and done>=goal and C.good[1] or C.text[1],goal>0 and done>=goal and C.good[2] or C.text[2],goal>0 and done>=goal and C.good[3] or C.text[3])
+  pill.flame:SetText(tostring(streak)); pill.flameI:SetVertexColor(streak>0 and 1 or .5,streak>0 and .62 or .52,streak>0 and .25 or .6)
+  local x=10
+  local function put(f,gap,dy) f:ClearAllPoints(); f:SetPoint('LEFT',pill,'LEFT',x,dy or 0); x=x+(f.GetStringWidth and w(f) or f:GetWidth())+gap end
+  put(pill.lv,7); put(pill.track,12); put(pill.goalI,4); put(pill.goal,12); put(pill.flameI,4); put(pill.flame,10)
+  pill:SetWidth(x)
+  pill.tip=string.format('Уровень %d: %d из %d XP до %d-го\nСегодня %d из %d\nДней подряд: %d%s\nВыучено %d из %d слов',
+   n,cur,need,n+1,done,goal,streak,(db.freezes or 0)>0 and ('  (заморозок: '..db.freezes..')') or '',L.learnedCount(),#db.words)
  end
+ pill:SetScript('OnEnter',function(f) GameTooltip:SetOwner(f,'ANCHOR_BOTTOM'); GameTooltip:SetText(f.tip or '',1,1,1,1,true); GameTooltip:Show() end)
+ pill:SetScript('OnLeave',function() GameTooltip:Hide() end)
+ L.updateGoalBar=function() L.updateHeader() end
 end
 local pages,tabs={},{}
 local pageID=1
@@ -1899,18 +1922,22 @@ do
  local dlg=pages[3]
  dlg.page=1
  dlg.info=fontString(dlg,12,C.sub); dlg.info:SetPoint('TOPLEFT',20,-104); dlg.info:SetWidth(W-130)
- dlg.clearB=button(dlg,W-100,98,80,26,'Очистить',function() wipe(db.npcLog); dlg.page=1; refresh() end)
- dlg.rows,dlg.cards={},{}
- for i=1,6 do
+ dlg.clearB=button(dlg,W-110,98,90,26,'Очистить',function() wipe(db.npcLog); dlg.page=1; dlg.starts={1}; refresh() end); dlg.clearB.kind='ghost'
+ dlg.rows,dlg.cards,dlg.speakers={},{},{}
+ dlg.starts={1}
+ -- cards as tall as their text: the speaker as a small caption, the line itself at reading size
+ for i=1,8 do
   local cf=CreateFrame('Frame',nil,dlg)
-  cf:SetPoint('TOPLEFT',20,-(132+(i-1)*66)); cf:SetSize(W-40,60)
+  cf:SetPoint('TOPLEFT',20,-134); cf:SetSize(W-40,60)
   control(cf); cf.fill:color(C.raised[1],C.raised[2],C.raised[3],1); cf.edge:color(C.line[1],C.line[2],C.line[3],C.line[4])
   own[cf]=true
-  local fs=fontString(cf,12,C.text); fs:SetPoint('TOPLEFT',10,-7); fs:SetPoint('BOTTOMRIGHT',-10,7); fs:SetWordWrap(true); fs:SetJustifyV('TOP')
-  dlg.cards[i]=cf; dlg.rows[i]=fs
+  local sp=fontString(cf,11,C.accentText); sp:SetFont(FONT_MEDIUM,11,''); sp:SetPoint('TOPLEFT',14,-10); sp:SetWidth(W-68); sp:SetWordWrap(false)
+  local fs=fontString(cf,14,C.text); fs:SetPoint('TOPLEFT',14,-27); fs:SetWidth(W-68); fs:SetWordWrap(true); fs:SetJustifyV('TOP'); fs:SetSpacing(2)
+  dlg.cards[i]=cf; dlg.rows[i]=fs; dlg.speakers[i]=sp
  end
- dlg.prevB=button(dlg,20,H-48,60,28,'<',function() dlg.page=dlg.page-1; refresh() end)
- dlg.nextB=button(dlg,W-80,H-48,60,28,'>',function() dlg.page=dlg.page+1; refresh() end)
+ dlg.prevB=button(dlg,20,H-48,60,28,'',function() dlg.page=dlg.page-1; refresh() end)
+ L.dlg=dlg
+ dlg.nextB=button(dlg,W-80,H-48,60,28,'',function() dlg.page=dlg.page+1; refresh() end)
  dlg.pageText=fontString(dlg,12,C.faint,'CENTER'); dlg.pageText:SetPoint('TOPLEFT',W/2-100,-(H-42)); dlg.pageText:SetWidth(200)
 end
 
@@ -2389,7 +2416,7 @@ for _,b in ipairs({modeAuto,modeCards,modeTest,modeType,modeCloze,modeGender,pra
 do
  list.kindSeg=segmented(list,20,104,W-40,32,{mineB,recentB})
  L.iconize(mineB,'book'); L.iconize(recentB,'repeat')
- local sb=CreateFrame('EditBox',nil,list); sb:SetAutoFocus(false); sb:SetPoint('TOPLEFT',20,-144); sb:SetSize(W-40-208,34)
+ local sb=CreateFrame('EditBox',nil,list); sb:SetAutoFocus(false); sb:SetPoint('TOPLEFT',20,-144); sb:SetSize(W-40-258,34)
  sb:SetFont(FONT,14,''); sb:SetTextInsets(34,12,0,0); sb:SetTextColor(C.text[1],C.text[2],C.text[3])
  sb.pill=nineSlice(sb,'FillSmall.tga',32,8,0,'BACKGROUND',-6); sb.ring=nineSlice(sb,'LineSmall.tga',32,8,0,'BORDER',-6)
  sb.icon=sb:CreateTexture(nil,'OVERLAY'); sb.icon:SetSize(15,15); sb.icon:SetPoint('LEFT',12,0); sb.icon:SetTexture(MEDIA..'Icons\\search.tga')
@@ -2412,7 +2439,7 @@ do
  local fDue=button(list,0,0,10,10,'Учить',function() setFilter('due') end); fDue.tip='Ждут повторения'
  local fDone=button(list,0,0,10,10,'Выучено',function() setFilter('done') end); fDone.tip='Слова на 5-м уровне'
  for _,b in ipairs({fAll,fDue,fDone}) do b.label:SetFont(FONT_MEDIUM,12,'') end
- list.filterSeg=segmented(list,W-20-200,144,200,34,{fAll,fDue,fDone})
+ list.filterSeg=segmented(list,W-20-250,144,250,34,{fAll,fDue,fDone})
  list.fButtons={all=fAll,due=fDue,done=fDone}
  listInfo:ClearAllPoints(); listInfo:SetPoint('TOPLEFT',20,-260); listInfo:SetJustifyH('CENTER')
  for i,b in ipairs(listRows) do
@@ -2430,8 +2457,9 @@ function L.drawList(n)
  mineB.label:SetText('Мои слова ('..n..')'); recentB.label:SetText('Недавние ('..#db.recent..')')
  setOn(mineB,mine); setOn(recentB,not mine)
  for f,b in pairs(list.fButtons) do setOn(b,list.filter==f) end
+ list.fButtons.done.label:SetText('Выучено '..L.learnedCount())
  list.filterSeg:SetShown(mine)
- list.search:SetWidth(mine and (W-40-208) or (W-40))
+ list.search:SetWidth(mine and (W-40-258) or (W-40))
  local qt=list.search:GetText(); if type(qt)~='string' then qt='' end
  local q=fold(qt)
  local now=time()
@@ -2613,7 +2641,7 @@ function L.layoutPractice(mode,n)
    string.format('Сегодня повторено: %d из %d\nДней подряд: %d',doneN,#list,st.streak or 0))
  end
 end
-iconize(prevPage,'prev',true); iconize(nextPage,'next',true)
+iconize(prevPage,'prev',true); iconize(nextPage,'next',true); iconize(L.dlg.prevB,'prev',true); iconize(L.dlg.nextB,'next',true)
 
 -- Celebrations: a burst on a right answer, a shake on a wrong one, toasts for achievements
 practice.combo=0; practice.inFlight=false; practice.flightReviews=0
@@ -3708,20 +3736,8 @@ refresh=function()
  L.layoutPractice(mode,n)
  -- dialogues
  do
-  local dlg=pages[3]
   local log=db.npcLog or {}
-  local per=6
-  local dPages=math.max(1,math.ceil(#log/per))
-  dlg.page=math.max(1,math.min(dlg.page or 1,dPages))
-  dlg.info:SetText(#log==0 and 'Здесь появятся реплики NPC и тексты квестов.' or ('Наведи с '..keyNames[db.key]..' на слово · записей: '..#log))
-  for i=1,per do
-   local item=log[(dlg.page-1)*per+i]
-   local cf=dlg.cards[i]; local fs=dlg.rows[i]
-   cf:SetShown(item~=nil); fs:SetShown(item~=nil)
-   if item then fs:SetText('|cff94bcff'..(item.speaker or 'NPC')..':|r '..(item.text or '')) end
-  end
-  dlg.pageText:SetText(dlg.page..' / '..dPages)
-  dlg.prevB:SetShown(dlg.page>1); dlg.nextB:SetShown(dlg.page<dPages)
+  L.layoutDialogs(log)
  end
  -- settings
  sourceB.label:SetText('С:  '..(db.source==0 and ('как в игре ('..langs[locale]..')') or langNames[db.source]))
@@ -4522,6 +4538,35 @@ function L.updateGoalRing()
  btn.ring:SetTexCoord(col/4,(col+1)/4,row/4,(row+1)/4)
  local c=done>=goal and C.good or C.accentText
  btn.ring:SetVertexColor(c[1],c[2],c[3],1); btn.ring:Show()
+end
+-- dialogue cards fill the page from the top; a page ends where the next card would not fit
+function L.layoutDialogs(log)
+ local dlg=L.dlg
+ if dlg.logN~=#log then dlg.logN=#log; dlg.starts={1}; dlg.page=1 end
+ dlg.page=math.max(1,math.min(dlg.page or 1,#dlg.starts))
+ dlg.info:SetText(#log==0 and 'Здесь появятся реплики NPC и тексты квестов.' or ('Наведи с '..keyNames[db.key]..' на слово, чтобы перевести'))
+ dlg.clearB:SetShown(#log>0)
+ local first=dlg.starts[dlg.page] or 1
+ local y,bottom,k=134,H-64,0
+ for i=1,8 do
+  local item=log[first+i-1]
+  local cf,fs,sp=dlg.cards[i],dlg.rows[i],dlg.speakers[i]
+  local fits=false
+  if item then
+   sp:SetText(item.speaker or 'NPC'); fs:SetText(item.text or '')
+   local h=fs:GetStringHeight(); if type(h)~='number' or h<1 then h=18 end
+   local ch=27+h+12
+   if y+ch<=bottom or i==1 then
+    fits=true; cf:ClearAllPoints(); cf:SetPoint('TOPLEFT',20,-y); cf:SetHeight(math.min(ch,bottom-y)); y=y+ch+8; k=k+1
+   end
+  end
+  cf:SetShown(fits); fs:SetShown(fits); sp:SetShown(fits)
+  if not fits then for j=i+1,8 do dlg.cards[j]:Hide(); dlg.rows[j]:Hide(); dlg.speakers[j]:Hide() end break end
+ end
+ local nextFirst=first+k
+ if nextFirst<=#log then dlg.starts[dlg.page+1]=nextFirst end
+ dlg.pageText:SetText(#log>0 and (first..'–'..(first+k-1)..' из '..#log) or '')
+ dlg.prevB:SetShown(dlg.page>1); dlg.nextB:SetShown(nextFirst<=#log)
 end
 function L.headerLine(from,to)
  local done,goal=L.goalProgress()
