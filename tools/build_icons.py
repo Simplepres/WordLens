@@ -121,6 +121,13 @@ def snow():
     return out
 
 
+def dot(size=16):
+    # a solid round dot for the progress row (tinted in game)
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size); c = cairo.Context(s)
+    c.arc(size / 2, size / 2, size / 2 - 1, 0, 2 * math.pi); c.set_source_rgba(1, 1, 1, 1); c.fill()
+    return surface_to_image(s, size)
+
+
 def fade(h=64):
     # a vertical white gradient, clear at the top: tinted with the panel colour, it melts a picture into the window
     a = np.linspace(0, 255, h).astype(np.uint8)[:, None].repeat(8, 1)
@@ -138,6 +145,7 @@ def main():
     save_tga(logo(64, rim=True), MEDIA / 'LogoRound.tga')
     save_tga(ring(), MEDIA / 'Ring.tga')
     save_tga(fade(), MEDIA / 'Fade.tga')
+    save_tga(dot(), MEDIA / 'Dot.tga')
     flake, crystal = snow()
     save_tga(flake, MEDIA / 'Snow.tga'); save_tga(crystal, MEDIA / 'SnowCrystal.tga')
     print('icons written:', len(ICONS) + 3)

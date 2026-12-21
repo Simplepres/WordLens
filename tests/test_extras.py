@@ -148,6 +148,27 @@ def main():
             check(f[2] > f[1] and f[2] > f[3] and f[4] == 1, '"Помню" is filled green')
         if setup == 'seg':
             check(f[4] == 0 and lua.eval('function(a, b) return a == b end')(seg.target, b), 'switch segment: no fill, the thumb goes to the chosen one')
+    # practice page: French drills only for French users; dots for today's words
+    db.target = 2; db.source = 1
+    for w in [db.words[i] for i in range(1, len(db.words) + 1)]:
+        w['from'] = 1; w.to = 2
+    L.practice.mode = 'verbs'; L.practice.frShown = None
+    L.frModes()
+    check(L.practice.frShown is False and L.practice.mode == 'cards', 'English learner: no gender/verb drills, mode falls back to cards')
+    db.words[1]['from'] = 3
+    L.frModes()
+    check(L.practice.frShown is True, 'a French word brings the French drills back')
+    got = {}
+    L.drawDots = lua.eval('function(list) _dots = list end')
+    import datetime
+    db.words[1].seen = lua.eval('os.date("%Y-%m-%d")'); db.words[1].due = 0
+    db.words[2].seen = None; db.words[2].due = 0
+    L.practice.cursor = 2
+    L.layoutPractice('cards', len(db.words))
+    d = g._dots
+    states = [d[i].state for i in range(1, len(d) + 1)]
+    check(states[:2] == ['done', 'todo'], 'dots: reviewed today is green (first), still due is grey')
+    check(d[2].current is True, 'dots: the current card is marked')
     # winter: snow in season, a greeting once per winter, /wl snow toggles it
     lua.execute("date = function(f, t) local m = {['%m'] = '12', ['%d'] = '24', ['%Y'] = '2026'} return m[f] or os.date(f, t) end")
     db.snow = None; db.greeted = None
