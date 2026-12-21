@@ -19,8 +19,8 @@
 
 ## Словарь
 
-Книга у миникарты или `/wl`. Две вкладки:
-- **Мои слова**: перевод и уровень. Наведи на строку, чтобы увидеть предложение, где слово встретилось. ЛКМ — повторить, ПКМ — удалить.
+Книга у миникарты или `/wl`. Переключатель сверху: мои слова или недавние. Поиск по слову и переводу, фильтр «Все / Учить / Выучено».
+- **Мои слова**: перевод и уровень точками (5 зелёных — выучено). Наведи на строку, чтобы увидеть предложение, где слово встретилось. ЛКМ — повторить, ПКМ — удалить.
 - **Недавние**: последние 40 слов, которые ты смотрел. ЛКМ — добавить в словарь.
 
 ## Практика
@@ -32,7 +32,16 @@
 - Точки внизу — слова на сегодня: зелёная — повторено, серая — ещё нет. Наведи, чтобы увидеть счёт и дни подряд. В режимах с вариантами следующее слово появляется само.
 - Кнопка направления меняет его: с изучаемого языка или на него.
 
-Интервальное повторение: уровень 1 — сразу, 2 — через день, 3 — через 3 дня, 4 — через неделю, 5 — через 3 недели. Ошибка возвращает слово на уровень 1. Вверху окна видно, сколько слов ждут повторения. Внизу — сколько повторений сегодня и сколько дней подряд ты занимаешься. При входе в игру чат напомнит о словах к повторению.
+- **Пропуск**: предложение из игры, где ты встретил слово, со словом на месте пропуска. Выбери, какое слово туда встаёт.
+- Кнопка с динамиком произносит слово встроенным синтезом речи игры (если в клиенте есть голоса; проверить можно в настройках).
+
+Интервальное повторение как в Anki: после верного ответа слово вернётся через день, потом через 3 дня, дальше интервал растёт на «лёгкость» слова (×2,5 и больше для лёгких слов). Ошибка возвращает слово через 10 минут и делает его «тяжелее», так что оно будет приходить чаще. Уровень 1–5 следует за интервалом.
+
+**Цель на день** (по умолчанию 10 повторений, меняется в настройках): кольцо вокруг значка у миникарты заполняется, при выполнении — поздравление. В шапке книги видно «сегодня 4 из 10» и серию дней.
+
+## Слова задания
+
+Когда открываешь задание, рядом появляется окошко с тремя словами из его текста, которых нет в словаре: самые частые в тексте, без самых простых. Каждое можно добавить кнопкой «+» или все сразу. Слово сохраняется вместе с предложением из задания, поэтому потом попадёт и в «Пропуск». Выключается в настройках.
 
 ## Твои слова в тексте
 
@@ -74,4 +83,12 @@ The build tools and their Python environment (`tools/.venv`, `tools/.cache`, abo
 
 ## Checks
 
-`python3 tests/test_lookup.py` (51 checks: lookups, lemmas, aligned translations, IPA, French, verbs, UI) and `python3 tests/test_english.py` (29 checks: the English core, contractions, phrasal verbs, irregular plurals, the packed data) and `python3 tests/test_extras.py` (107 checks: icons, banner, celebrations, achievements, mini window, flights, snow, switches) run the real addon files in .toc order on a WoW API mock via lupa. Not a replacement for a check in the game.
+These run the real addon files in .toc order on a WoW API mock via lupa (`pip install lupa pillow fonttools`):
+
+- `python3 tests/test_lookup.py`: lookups, lemmas, aligned translations, IPA, French, verbs, UI (51)
+- `python3 tests/test_english.py`: the English core, contractions, phrasal verbs, irregular plurals, the packed data (29)
+- `python3 tests/test_extras.py`: icons, banner, celebrations, achievements, mini window, flights, snow, switches, progress dots (116)
+- `python3 tests/test_hover.py`: the hovered word in wrapped text, green marks for saved words (13)
+- `python3 tests/test_learning.py`: intervals, cloze, quest words, daily goal, dictionary search and filters, voice (21)
+
+Not a replacement for a check in the game.
