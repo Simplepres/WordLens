@@ -2563,6 +2563,48 @@ end
 -- Mini practice: a small window that stays on screen while you walk or fly -----------
 -- One job: go over your words. A switch picks how: cards (recall), choice (pick of 4),
 -- dictionary (just browse). Under the word, one line says what to do; a bar shows today.
+-- A sentence where the word is used, with its translation: the sentence you met it in
+-- (if the game has its translation), else the shortest example from the game's texts.
+local function mark(text,word,color)
+ if not text or not word or word=='' then return text end
+ local ft,fw=fold(text),fold(word)
+ local s,e=ft:find(fw,1,true)
+ if not s then
+  -- Russian and French endings change: try the word without its last letter or two
+  local chars={}
+  for ch in fw:gmatch('[%z\1-\127\194-\244][\128-\191]*') do chars[#chars+1]=ch end
+  local cut=(#chars>=6 and 2) or (#chars>=4 and 1) or 0
+  if cut>0 then s,e=ft:find(table.concat(chars,'',1,#chars-cut),1,true) end
+  if s then while e<#text and text:sub(e+1,e+1):match('[%a\128-\255]') do e=e+1 end end
+ end
+ if not s then return text end
+ return text:sub(1,s-1)..color..text:sub(s,e)..'|r'..text:sub(e+1)
+end
+function L.usage(p)
+ local a,t=words(p)
+ if not a then return end
+ local src,tr,own
+ local c=p.context
+ if c and #fold(c)>#fold(a)+3 and fold(c):find(fold(a),1,true) then
+  local row=translate(c)
+  local v=row and split(row)
+  if v and v[p.from] and fold(v[p.from])==fold(c) and v[p.to] and v[p.to]~='' then src,tr,own=c,v[p.to],true end
+ end
+ if not src then
+  -- a real sentence (4+ words), about 60 characters: long enough to show use, short to read
+  local best,bestScore
+  for _,ex in ipairs(examples(p)) do
+   local n=select(2,ex[1]:gsub('%S+',''))
+   if #ex[1]<=140 then
+    local score=math.abs(#ex[1]-60)+(n<4 and 1000 or 0)
+    if not best or score<bestScore then best,bestScore=ex,score end
+   end
+  end
+  if best then src,tr=best[1],best[2] end
+ end
+ if not src then return end
+ return mark(src,a,'|cffbfb5ff'),mark(tr,t,'|cffd9d4ff'),own
+end
 local MW=340
 local mini=panel(MW,156); mini:SetFrameStrata('MEDIUM'); mini:EnableMouse(true); mini:SetMovable(true); mini:SetClampedToScreen(true)
 mini:RegisterForDrag('LeftButton'); own[mini]=true
@@ -2606,6 +2648,24 @@ for k=1,4 do
  miniOpts[k]=button(mini,14+col*((MW-34)/2+6),BY+row*38,(MW-34)/2,32,'',function(self) L.miniChoose(self.value) end)
 end
 mini.cursor=nil; mini.shown=false
+-- the usage inset: a darker card under the buttons, a thin accent line on its left
+mini.ex=CreateFrame('Frame',nil,mini); mini.ex:SetPoint('TOPLEFT',14,-(BY+42)); mini.ex:SetSize(MW-28,40)
+mini.ex.fill=nineSlice(mini.ex,'FillSmall.tga',32,8,0,'BACKGROUND',0)
+mini.ex.bar=mini.ex:CreateTexture(nil,'ARTWORK'); mini.ex.bar:SetWidth(2); mini.ex.bar:SetPoint('TOPLEFT',10,-9); mini.ex.bar:SetPoint('BOTTOMLEFT',10,9)
+mini.ex.src=fontString(mini.ex,12,C.text); mini.ex.src:SetPoint('TOPLEFT',22,-9); mini.ex.src:SetWidth(MW-28-34); mini.ex.src:SetSpacing(2)
+mini.ex.tr=fontString(mini.ex,12,C.sub); mini.ex.tr:SetPoint('TOPLEFT',mini.ex.src,'BOTTOMLEFT',0,-5); mini.ex.tr:SetWidth(MW-28-34); mini.ex.tr:SetSpacing(2)
+mini.ex:Hide()
+-- show it (or not) and return the extra height it takes
+local function showUsage(p,on)
+ local src,tr
+ if on then src,tr=L.usage(p) end
+ if not src then mini.ex:Hide() return 0 end
+ mini.ex.fill:color(.065,.062,.06,1); mini.ex.bar:SetColorTexture(C.accent[1],C.accent[2],C.accent[3],.8)
+ mini.ex.src:SetText(src); mini.ex.tr:SetText(tr or '')
+ local h=9+mini.ex.src:GetStringHeight()+5+mini.ex.tr:GetStringHeight()+9
+ mini.ex:SetHeight(h); mini.ex:Show()
+ return h+8
+end
 local function hideAll() for _,b in ipairs({miniFlip,miniNo,miniYes,miniPrev,miniNext,miniOpts[1],miniOpts[2],miniOpts[3],miniOpts[4]}) do b:Hide() end end
 -- four answers: the right one and three from your other words (or the lexicon)
 local function makeChoice(i)
@@ -2637,7 +2697,7 @@ function L.refreshMini()
  mini.left:SetText(due>0 and ('ещё '..due) or 'всё')
  if n==0 then
   miniDir:Hide(); mini:SetHeight(112)
-  mini.word:SetText('Пока нет слов'); mini.hint:SetText('Зажми '..keyNames[db.key]..' над словом и нажми S')
+  mini.word:SetText('Пока нет слов'); mini.hint:SetText('Зажми '..keyNames[db.key]..' над словом и нажми S'); mini.ex:Hide()
   return
  end
  if not mini.cursor or not db.words[mini.cursor] then mini.cursor=pickNext() or 1; mini.shown=false; mini.q=nil end
@@ -2649,7 +2709,8 @@ function L.refreshMini()
  local m=mini.mode
  if m=='dict' then
   mini.hint:SetTextColor(C.accentText[1],C.accentText[2],C.accentText[3]); mini.hint:SetText(ans)
-  miniPrev:Show(); miniNext:Show(); mini:SetHeight(BY+44)
+  mini.ex:ClearAllPoints(); mini.ex:SetPoint('TOPLEFT',14,-(BY+42))
+  miniPrev:Show(); miniNext:Show(); mini:SetHeight(BY+44+showUsage(p,true))
  elseif m=='test' then
   if not mini.q or mini.q.id~=mini.cursor then mini.q=makeChoice(mini.cursor) end
   local q=mini.q
@@ -2663,13 +2724,16 @@ function L.refreshMini()
     L.paint(b)
    end
   end
-  mini:SetHeight(BY+(#q.options>2 and 82 or 44))
+  local base=BY+(#q.options>2 and 82 or 44)
+  mini.ex:ClearAllPoints(); mini.ex:SetPoint('TOPLEFT',14,-(base-2))
+  mini:SetHeight(base+showUsage(p,q.answered~=nil))
  else
   mini.hint:SetTextColor(C.accentText[1],C.accentText[2],C.accentText[3])
   mini.hint:SetText(mini.shown and ans or '')
   if not mini.shown then mini.hint:SetTextColor(C.sub[1],C.sub[2],C.sub[3]); mini.hint:SetText('Вспомни перевод') end
   miniFlip:SetShown(not mini.shown); miniNo:SetShown(mini.shown); miniYes:SetShown(mini.shown)
-  mini:SetHeight(BY+44)
+  mini.ex:ClearAllPoints(); mini.ex:SetPoint('TOPLEFT',14,-(BY+42))
+  mini:SetHeight(BY+44+showUsage(p,mini.shown))
  end
 end
 function L.miniGrade(ok)
@@ -2888,8 +2952,9 @@ refresh=function()
    local _,_,from,to,a,t=sides(p)
    qAnswer:SetText(shown(p,'answer'))
    local g=grammar(t,to) or grammar(a,from)
-   local ex=examples(p)[1]
-   qExample:SetText((g and (g..'\n') or '')..(ex and (ex[1]..'\n'..ex[2]) or ''))
+   local src,tr,own=L.usage(p)
+   if own then qContext:SetText('') end -- the same sentence comes below, now with its translation
+   qExample:SetText((g and (g..'\n') or '')..(src and (src..'\n'..(tr or '')) or ''))
   end
   cardButtons.flip.label:SetText(practice.shown and 'Скрыть' or 'Показать перевод')
   L.iconize(cardButtons.flip,practice.shown and 'hide' or 'show',true); cardButtons.flip.tip=practice.shown and 'Скрыть перевод' or 'Показать перевод'
