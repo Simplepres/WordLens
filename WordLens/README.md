@@ -51,6 +51,10 @@
 
 Когда открываешь задание, рядом появляется окошко с тремя словами из его текста, которых нет в словаре: самые частые в тексте, без самых простых. Каждое можно добавить кнопкой «+» или все сразу. Окошко остаётся и после того, как задание взято, пока не закроешь его крестиком; его можно перетащить. Слово сохраняется вместе с предложением из задания, поэтому потом попадёт и в «Пропуск». Выключается в настройках.
 
+## Несколько значений
+
+У одного слова бывает несколько значений: order — заказ, порядок, приказ; charge — рывок, заряд, зарядить. На карточке при наведении под переводом строка «ещё значения». Если у игры есть перевод всего предложения, где ты навёл на слово, аддон находит в нём, какое значение здесь, и пишет его рядом с основным с пометкой «(здесь)»: «Charge forward» — рывок, «Charge Station» — заряд. В практике после ответа видны и другие значения. Значения собираются из переводов самой игры, параллельных текстов и Wiktionary.
+
 ## Твои слова в тексте
 
 Пока держишь клавишу, слова из твоего словаря подсвечены в тексте зелёным: в закреплённой подсказке — по всей подсказке, в остальном тексте — в строке под курсором. Наведённое слово, если оно уже сохранено, тоже подсвечивается зелёным, а не фиолетовым.
@@ -97,7 +101,7 @@ These run the real addon files in .toc order on a WoW API mock via lupa (`pip in
 - `python3 tests/test_english.py`: the English core, contractions, phrasal verbs, irregular plurals, the packed data (29)
 - `python3 tests/test_extras.py`: icons, banner, celebrations, achievements, mini window, flights, snow, switches, progress dots (116)
 - `python3 tests/test_hover.py`: the hovered word in wrapped text, green marks for saved words (13)
-- `python3 tests/test_learning.py`: intervals, cloze, quest words, daily goal, dictionary search and filters, voice, usage sentences, mini typing, mini resizing, word meanings, XP and levels, bonus XP, onboarding, account-wide merge, chosen pair, client language (58)
+- `python3 tests/test_learning.py`: intervals, cloze, quest words, daily goal, dictionary search and filters, voice, usage sentences, mini typing, mini resizing, word meanings, XP and levels, bonus XP, onboarding, account-wide merge, chosen pair, client language, several meanings (61)
 - `python3 tests/test_smoke.py`: every page, practice and mini-window mode is drawn without a Lua error in every language pair (429)
 
 Not a replacement for a check in the game.
