@@ -33,6 +33,12 @@
 
 Интервальное повторение: уровень 1 — сразу, 2 — через день, 3 — через 3 дня, 4 — через неделю, 5 — через 3 недели. Ошибка возвращает слово на уровень 1. Вверху окна видно, сколько слов ждут повторения. Внизу — сколько повторений сегодня и сколько дней подряд ты занимаешься. При входе в игру чат напомнит о словах к повторению.
 
+## На ходу
+
+- **Мини-окно**: кнопка с булавкой в шапке книги или `/wl mini`. Маленькая карточка остаётся на экране, пока ты ходишь: слово, «Показать», «Помню» / «Не помню». Её можно перетащить, место запоминается.
+- **В полёте**: на грифоне или виверне появляется плашка «Повторить». Она открывает мини-окно и исчезает после посадки.
+- **Награды**: верный ответ вспыхивает зелёным кругом с «+1» (или «x5» в серии), ошибка встряхивает слово. Достижения выезжают сверху: первое слово, 10, 50 и 100 слов, первое выученное слово, 5 и 15 верных подряд, 20 повторений за день, 3 и 7 дней подряд, урок в полёте.
+
 ## Настройки
 
 ПКМ по книге: языки (EN, RU, FR), клавиша, размер, закрепление подсказки, подсветка, слова и фразы в тексте, поиск во всех окнах, оригинал, другие значения, примеры, сохранение. В «Назначении клавиш» → «Аддоны» можно задать свои клавиши для «Сохранить слово под курсором» и «Открыть словарь».
@@ -40,6 +46,8 @@
 ## Вид
 
 Свой стиль, по мотивам приложения Blans: тёплый графит, один фиолетовый акцент только для выбранного и активного, шрифт Geist, тонкие линии, скругления (12 у окон, 7 у кнопок), мягкая тень, просторные отступы, переключатели в настройках. Оформление у других аддонов WordLens не берёт. Весь текст выводится встроенным шрифтом Geist (Fonts/, лицензия OFL), поэтому квадратиков вместо букв нет. Исключение — три редких символа, которые встречаются по одному разу на 76 тыс. строк словаря. Текстуры собирает `python3 tools/build_media.py`.
+
+Иконки на кнопках — набор [Lucide](https://lucide.dev) (лицензия ISC, Media/Icons/Lucide-LICENSE.txt), их собирает `python3 tools/build_icons.py`. Значок аддона (линза с буквами A и Я) нарисован для WordLens. Картинка в шапке книги — своя, нарисована `python3 tools/make_hero.py`. Чтобы поставить свою: `python3 tools/make_hero.py картинка.png` — она обрежется до 4:1, скруглится и растворится в фоне. После замены файла игру нужно перезапустить полностью.
 
 ## Ограничения
 
@@ -54,8 +62,10 @@ Hold Alt and point at any text (a spell or item tooltip is pinned in place so yo
 
 ## Data
 
-Offline names and labels come from the installed Forever Rosetta Stone enUS, ruRU and frFR data packs (see Rosetta-License.md). Game strings © Blizzard Entertainment. `Examples.lua` (usage examples and French genders) is built from `Lexicon.lua` by `python3 tools/build_examples.py`. No runtime dependencies.
+Offline names and labels come from the installed Forever Rosetta Stone enUS, ruRU and frFR data packs (see Rosetta-License.md). Game strings © Blizzard Entertainment. `Examples.lua` (usage examples and French genders) is built from `Lexicon.lua` by `tools/build_examples.py`. `Forms.lua` (lemmas via spaCy and pymorphy3, IBM Model 1 aligned translations, Wiktionary EN/RU/FR translations, French genders and IPA from Kaikki.org, CC BY-SA) is built by `tools/build_wikt.py`, `tools/build_ipa.py` and `tools/build_forms.py`, then **packed by `tools/pack_forms.py`**: only words that can appear in game texts or are common in the language are kept, and every table is one string read on first use (Forms.lua 11.3 → 6.1 MB, memory 29 → 6 MB, load 0.33 → 0.04 s). `English.lua` holds the English core for learners: the most frequent words, contractions, irregular plurals and phrasal verbs ("picks up" → pick up), checked before the game's UI labels. The IPA font is Noto Sans cut down to the characters it shows (569 → 103 KB, OFL).
+
+The build tools and their Python environment (`tools/.venv`, `tools/.cache`, about 230 MB) do not belong in the addon folder: keep them next to it, in the project folder.
 
 ## Checks
 
-`python3 tests/check_glyphs.py` checks that every character the addon can show is in its font. `lua5.1 tests/run_wordlens.lua` runs 86 offline checks on a WoW API mock with the real data: lookup, word forms, phrases, French articles and gender, examples, the highlight rectangle, all text sources, saving, recent words, spaced repetition and every practice mode.
+`python3 tests/test_lookup.py` (51 checks: lookups, lemmas, aligned translations, IPA, French, verbs, UI) and `python3 tests/test_english.py` (29 checks: the English core, contractions, phrasal verbs, irregular plurals, the packed data) and `python3 tests/test_extras.py` (81 checks: icons, banner, celebrations, achievements, mini window, flights) run the real addon files in .toc order on a WoW API mock via lupa. Not a replacement for a check in the game.

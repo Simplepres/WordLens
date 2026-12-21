@@ -14,8 +14,10 @@ assert set(cmap) == set(medium), 'Regular and Medium cover the same characters'
 ALLOWED = {'\u0311', '\u03a0', '\u00ad'}
 missing = {}
 code = '\n'.join(re.sub(r'--.*$', '', line) for line in (root / 'WordLens.lua').read_text(encoding='utf-8').splitlines())
+# IPA transcriptions in WordLens.lua are drawn with the IPA font (Fonts/NotoSans-IPA.ttf)
+ipa = TTFont(root / 'Fonts' / 'NotoSans-IPA.ttf').getBestCmap()
 for ch in set(code):
-    if ord(ch) > 127 and ord(ch) not in cmap:
+    if ord(ch) > 127 and ord(ch) not in cmap and ord(ch) not in ipa:
         missing[ch] = 'WordLens.lua'
 for name in ('Lexicon.lua', 'Examples.lua'):
     text = (root / name).read_text(encoding='utf-8')
