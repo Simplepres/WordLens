@@ -1953,7 +1953,7 @@ practice.modeVerbs=button(practice,20+(modeW+6)*4,100,modeW,28,'Глаголы',
 practice.modeVerbs.tip='Французские глаголы: спряжение (je, il, vous, ils)'
 local dirB=button(practice,W-118,146,98,24,'',function() practice.reverse=not practice.reverse; practice.question=nil; practice.shown=false; refresh() end)
 dirB.tip='Направление: с изучаемого языка или на него'
-local qWord=fontString(practice,24,C.text,'CENTER',true); qWord:SetPoint('TOPLEFT',20,-176); qWord:SetWidth(W-40)
+local qWord=fontString(practice,30,C.text,'CENTER',true); qWord:SetPoint('TOPLEFT',20,-176); qWord:SetWidth(W-40)
 practice.ipa=fontString(practice,13,C.accentText,'CENTER'); practice.ipa:SetFont(FONT_IPA,13,''); practice.ipa:SetPoint('TOPLEFT',20,-206); practice.ipa:SetWidth(W-40)
 local qInfo=fontString(practice,12,C.faint,'CENTER'); qInfo:SetPoint('TOPLEFT',20,-226); qInfo:SetWidth(W-40)
 local qContext=fontString(practice,13,C.sub,'CENTER'); qContext:SetPoint('TOPLEFT',30,-246); qContext:SetWidth(W-60); qContext:SetWordWrap(true)
@@ -2528,6 +2528,11 @@ function L.layoutPractice(mode,n)
    if it.on then
     if not first then y=y+it[2] end
     local fs=it[1]; fs:ClearAllPoints(); fs:SetPoint('TOPLEFT',(fs==qContext or fs==qExample) and 30 or 20,-y)
+    if fs==qWord then
+     -- the speaker sits right after the word, like in the mini window
+     local sw=qWord:GetStringWidth(); local half=math.min((type(sw)=='number' and sw or 0)/2,(W-40)/2-40)
+     practice.speakB:ClearAllPoints(); practice.speakB:SetPoint('LEFT',practice,'TOPLEFT',W/2+half+6,-(y+it.h/2))
+    end
     y=y+it.h; first=false
    end
   end
@@ -3156,8 +3161,23 @@ local function makeChoice(i)
  for k=#opts,2,-1 do local j=math.random(k); opts[k],opts[j]=opts[j],opts[k] end
  return {id=i,right=ans,options=opts}
 end
+-- the right side of the mini stats line: bonus, level, XP, learned; parts that do not fit are dropped
+function L.miniStats(bonus)
+ local parts={}
+ if bonus>1 then parts[#parts+1]='|cff3ddc80+'..math.floor((bonus-1)*100+.5)..'% XP|r' end
+ parts[#parts+1]='ур. '..L.level()
+ parts[#parts+1]=(db.xp or 0)..' XP'
+ parts[#parts+1]='выуч. '..L.learnedCount()
+ local function num(v,d) return type(v)=='number' and v or d end
+ local room=num(mini:GetWidth(),260)-28-num(mini.today:GetStringWidth(),0)-12
+ for k=#parts,1,-1 do
+  mini.stats:SetText(table.concat(parts,' · ',1,k))
+  if num(mini.stats:GetStringWidth(),0)<=room or k==1 then break end
+ end
+end
 function L.refreshMini()
  if not mini:IsShown() then return end
+ if db.miniAutoV~=16 then db.miniAutoV=16; if db.miniMode=='cards' then db.miniMode='auto' end end
  mini.mode=mini.mode or db.miniMode or 'auto'
  for _,md in ipairs(MODES) do if md[1]==mini.mode then modeB.label:SetText(md[2]); iconize(modeB,md[3]) end end
  local c=C.faint; modeB.chev:SetVertexColor(c[1],c[2],c[3])
@@ -3169,8 +3189,8 @@ function L.refreshMini()
  mini.bar.target=(mini.bar:GetWidth() or 0)*math.min(1,done/math.max(1,total))
  local c=done>=total and total>0 and C.good or C.sub
  local bonus=L.xpBonus()
- mini.today:SetText('Сегодня '..done..'/'..total..(bonus>1 and ('  +'..math.floor((bonus-1)*100+.5)..'% XP') or '')); mini.today:SetTextColor(c[1],c[2],c[3])
- mini.stats:SetText('ур. '..L.level()..' · '..(db.xp or 0)..' XP · изуч. '..L.learnedCount())
+ mini.today:SetText('Сегодня '..done..' / '..total); mini.today:SetTextColor(c[1],c[2],c[3])
+ L.miniStats(bonus)
  if n==0 then
   miniDir:Hide(); miniSpeak:Hide(); L.layoutMini(100)
   mini.word:SetText('Пока нет слов'); mini.hint:SetText('Зажми '..keyNames[db.key]..' над словом и нажми S'); mini.ex:Hide()
@@ -3562,7 +3582,7 @@ refresh=function()
    local p=db.words[q.id]
    qWord:SetText(shown(p,'ask'))
   if db.ipa~='off' then local _,_,from,to,a,t=sides(p); practice.ipa:SetText((from~=2 and L.ipa_for(a,from)) or (practice.shown and to~=2 and L.ipa_for(t,to)) or '') end
-   qInfo:SetText(mode=='test' and 'Выбери перевод' or '')
+   qInfo:SetText('')
    qContext:SetText(practice.reverse and '' or contextLine(p))
    if mode=='test' then
     for k=1,4 do
@@ -4381,10 +4401,13 @@ function L.updateGoalRing()
 end
 function L.headerLine(from,to)
  local done,goal=L.goalProgress()
- local g=goal>0 and ((done>=goal and '|cff3ddc80' or '')..'сегодня '..done..' из '..goal..(done>=goal and '|r' or '')) or ('сегодня '..done)
- local st=(db.stats.streak or 0)>1 and ('   серия '..db.stats.streak..' дн.') or ''
- local lv=L.level()
- return from..' → '..to..'   '..g..st..'   изучено '..L.learnedCount()..' из '..#db.words..'   ур. '..lv..' · '..(db.xp or 0)..' XP'
+ local hi=done>=goal and goal>0 and '3ddc80' or 'cfe0ff'
+ local g=goal>0 and ('|cff'..hi..done..' / '..goal..'|r сегодня') or ('|cffcfe0ff'..done..'|r сегодня')
+ local parts={from..' → '..to,g}
+ if (db.stats.streak or 0)>1 then parts[#parts+1]='серия '..db.stats.streak..' дн.' end
+ parts[#parts+1]='ур. '..L.level()..', '..(db.xp or 0)..' XP'
+ if #db.words>0 then parts[#parts+1]='выучено '..L.learnedCount()..' / '..#db.words end
+ return table.concat(parts,'  ·  ')
 end
 function L.goalCheck()
  local done,goal=L.goalProgress()
