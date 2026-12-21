@@ -2555,7 +2555,8 @@ L.checkAchievements=checkAchievements
 function L.feedback(ok,anchor)
  practice.combo=ok and (practice.combo or 0)+1 or 0
  if practice.inFlight then practice.flightReviews=(practice.flightReviews or 0)+1 end
- if ok then burst(anchor or qWord,true) else burst(anchor or qWord,false); shake(anchor or qWord) end
+ -- a right answer gets the green burst; a miss only a soft shake, no cross
+ if ok then burst(anchor or qWord,true) else shake(anchor or qWord) end
  checkAchievements()
 end
 
@@ -3544,6 +3545,8 @@ end
 
 -- Quest words: when a quest opens, three words worth learning from its text
 local qw=panel(300,180); qw:SetFrameStrata('DIALOG'); own[qw]=true; qw:EnableMouse(true)
+qw:SetMovable(true); qw:SetClampedToScreen(true); qw:RegisterForDrag('LeftButton')
+qw:SetScript('OnDragStart',qw.StartMoving); qw:SetScript('OnDragStop',qw.StopMovingOrSizing)
 qw.icon=qw:CreateTexture(nil,'OVERLAY'); qw.icon:SetSize(18,18); qw.icon:SetPoint('TOPLEFT',16,-16); qw.icon:SetTexture(MEDIA..'Icons\\quest.tga')
 qw.icon:SetVertexColor(C.accentText[1],C.accentText[2],C.accentText[3])
 qw.title=fontString(qw,14,C.text,nil,true); qw.title:SetPoint('TOPLEFT',42,-17); qw.title:SetText('Слова этого задания')
@@ -3626,14 +3629,17 @@ function L.showQuestWords(text)
 end
 L.questPanel=qw
 local qev=CreateFrame('Frame')
-qev:RegisterEvent('QUEST_DETAIL'); qev:RegisterEvent('QUEST_FINISHED'); qev:RegisterEvent('QUEST_ACCEPTED')
+qev:RegisterEvent('QUEST_DETAIL'); qev:RegisterEvent('QUEST_FINISHED')
 qev:SetScript('OnEvent',function(_,event)
  if not db then return end
  if event=='QUEST_DETAIL' then
   local text=(GetQuestText and GetQuestText() or '')..'\n'..(GetObjectiveText and GetObjectiveText() or '')
   local ok=pcall(L.showQuestWords,text)
   if not ok then qw:Hide() end
- elseif event=='QUEST_FINISHED' then C_Timer.After(2,function() if not (QuestFrame and QuestFrame:IsShown()) then qw:Hide() end end)
+ elseif event=='QUEST_FINISHED' and qw:IsShown() then
+  -- the quest window closed (taken or not): stay where we are, on our own, until closed
+  local l,t=qw:GetLeft(),qw:GetTop()
+  if l and t then qw:ClearAllPoints(); qw:SetPoint('TOPLEFT',UIParent,'BOTTOMLEFT',l,t) end
  end
 end)
 

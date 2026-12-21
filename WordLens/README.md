@@ -41,7 +41,7 @@
 
 ## Слова задания
 
-Когда открываешь задание, рядом появляется окошко с тремя словами из его текста, которых нет в словаре: самые частые в тексте, без самых простых. Каждое можно добавить кнопкой «+» или все сразу. Слово сохраняется вместе с предложением из задания, поэтому потом попадёт и в «Пропуск». Выключается в настройках.
+Когда открываешь задание, рядом появляется окошко с тремя словами из его текста, которых нет в словаре: самые частые в тексте, без самых простых. Каждое можно добавить кнопкой «+» или все сразу. Окошко остаётся и после того, как задание взято, пока не закроешь его крестиком; его можно перетащить. Слово сохраняется вместе с предложением из задания, поэтому потом попадёт и в «Пропуск». Выключается в настройках.
 
 ## Твои слова в тексте
 
@@ -89,6 +89,6 @@ These run the real addon files in .toc order on a WoW API mock via lupa (`pip in
 - `python3 tests/test_english.py`: the English core, contractions, phrasal verbs, irregular plurals, the packed data (29)
 - `python3 tests/test_extras.py`: icons, banner, celebrations, achievements, mini window, flights, snow, switches, progress dots (116)
 - `python3 tests/test_hover.py`: the hovered word in wrapped text, green marks for saved words (13)
-- `python3 tests/test_learning.py`: intervals, cloze, quest words, daily goal, dictionary search and filters, voice (21)
+- `python3 tests/test_learning.py`: intervals, cloze, quest words, daily goal, dictionary search and filters, voice (22)
 
 Not a replacement for a check in the game.

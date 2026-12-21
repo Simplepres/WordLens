@@ -91,6 +91,23 @@ def main():
     check(first.word not in got2, 'quest words: a saved word is not offered again')
     check(first.p.context and first.word.lower() in first.p.context.lower(), 'quest words: saved with the sentence it came from')
 
+    # the quest-words window stays after the quest is taken (QUEST_FINISHED), until closed
+    qw = L.questPanel
+    qw.Show = lua.eval('function(f) f._shown = true end'); qw.Hide = lua.eval('function(f) f._shown = false end')
+    qw.IsShown = lua.eval('function(f) return f._shown end')
+    qw.Show(qw)
+    lua.execute('C_Timer = {_real = C_Timer, After = function(_, fn) fn() end, NewTicker = function() end}')
+    # timers run at once and the quest window is closed, so a delayed hide would show up here
+    lua.execute('QuestFrame = {IsShown = function() return false end}')
+    for f in g.frames.values():
+        h = f.scripts['OnEvent']
+        if h:
+            try:
+                h(f, 'QUEST_FINISHED')
+            except Exception:
+                pass
+    check(qw._shown is True, 'quest words: the window stays after the quest is taken')
+
     # the daily goal: a toast once the day's count reaches it
     db.goal = 3; db.goalDone = None
     db.stats.today = 0; db.stats.day = lua.eval('os.date("%Y-%m-%d")')
