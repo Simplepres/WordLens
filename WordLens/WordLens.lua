@@ -1241,7 +1241,7 @@ local extraGender={
  aller=false,sont=false,sera=false,soit=false,peuvent=false,veut=false,sait=false,
  mettez=false,permet=false,
 }
-local GENDER_COLOR={m='|cff8ab8ff',f='|cfff59ab8'} -- masculine blue, feminine rose (soft, not neon)
+local GENDER_COLOR={m='|cff73b3ff',f='|cffff85b3'} -- masculine blue, feminine rose (soft, not neon)
 local GENDER_NAME={m='м. р.',f='ж. р.'}
 local GENDER_RULES={
  {'tion','f'},{'sion','f'},{'té','f'},{'tée','f'},{'ure','f'},{'ance','f'},{'ence','f'},
@@ -1285,7 +1285,7 @@ local function withArticle(word,lang,color)
  local art=f.article
  if color and f.gender then art=GENDER_COLOR[f.gender]..art..'|r' end
  if f.article=="l'" then
-  if color and f.gender then return art..word..' |cff9a9590('..f.indefinite..')|r' end
+  if color and f.gender then return art..word..' |cff98a2b8('..f.indefinite..')|r' end
   return art..word
  end
  return art..' '..word
@@ -1298,7 +1298,7 @@ local function grammar(word,lang)
    local out=GENDER_COLOR[f.gender]..GENDER_NAME[f.gender]..'|r · '..f.indefinite..' '..word..' · мн.: les '..f.plural
    if db and db.genderHint then
     local rule=genderRule(word,f.gender)
-    if rule then out=out..'\n|cff9a9590'..rule..'|r' end
+    if rule then out=out..'\n|cff98a2b8'..rule..'|r' end
    end
    return out
   end
@@ -1417,11 +1417,11 @@ do
    local inf,v=frVerb(word)
    if not v then return end
    local j=v[2]:find('^[aeiouyh\195\197]') and ("j'"..v[2]) or ('je '..v[2])
-   return '|cffe8b45aглагол ('..v[1]..')|r · '..j..' · vous '..v[3]..' · ils '..v[4]
+   return '|cffffbd40глагол ('..v[1]..')|r · '..j..' · vous '..v[3]..' · ils '..v[4]
   elseif lang==1 then
    local inf,v=enVerb(word)
    if not v then return end
-   return '|cffe8b45aглагол (неправ.)|r · '..inf..' · '..v[1]..' · '..v[2]
+   return '|cffffbd40глагол (неправ.)|r · '..inf..' · '..v[1]..' · '..v[2]
   end
  end
 end
@@ -1553,17 +1553,17 @@ L.lookupWord,L.variants,L.examples_for,L.fold=lookupWord,variants,examples,fold
 -- for panels, 7 for controls), a soft shadow, generous spacing (4/8/12/16/24).
 local MEDIA='Interface\\AddOns\\WordLens\\Media\\'
 local C={
- panel={.110,.106,.102,.97},   -- warm graphite
- raised={.155,.150,.145,1},    -- controls
- hover={.195,.190,.183,1},
+ panel={.072,.082,.118,.97},   -- deep night blue, like the winter banner
+ raised={.118,.133,.185,1},    -- controls
+ hover={.160,.180,.245,1},
  line={1,1,1,.09},
- text={.93,.925,.918},          -- primary
- sub={.66,.635,.62},            -- secondary
- faint={.47,.44,.42},
- accent={.545,.486,.965},       -- violet
- accentText={.75,.71,1},
- masc={.54,.72,1}, fem={.96,.60,.72}, verb={.92,.72,.34},
- good={.40,.84,.56}, bad={.97,.45,.45},
+ text={.94,.95,.98},            -- primary
+ sub={.66,.70,.80},             -- secondary
+ faint={.45,.49,.60},
+ accent={.20,.42,1},            -- vivid blue
+ accentText={.58,.74,1},
+ masc={.45,.70,1}, fem={1,.52,.70}, verb={1,.74,.25},
+ good={.24,.86,.50}, bad={1,.36,.40},
 }
 L.C=C
 local function fontString(f,size,color,justify,medium)
@@ -1626,7 +1626,7 @@ local buttons={}
 local function paintButton(b)
  -- no outlines: the fill alone shows a control; a switch segment has no fill of its own
  local fill=C.raised
- local c=b.mark or (b.on and C.accentText) or C.text
+ local c=b.mark or (b.on and {1,1,1}) or C.text
  if b.seg then
   fill=nil; c=b.mark or ((b.on or b.hover) and C.text) or C.sub
   if b.on then b.seg.target=b end
@@ -1634,7 +1634,7 @@ local function paintButton(b)
   local g=C.good; local k=b.hover and .62 or .5
   fill={g[1]*k,g[2]*k,g[3]*k,1}; c={.93,1,.95}
  elseif b.mark then fill={b.mark[1]*.28+.06,b.mark[2]*.28+.06,b.mark[3]*.28+.06,1}
- elseif b.on then fill={C.accent[1]*.32+.06,C.accent[2]*.32+.06,C.accent[3]*.32+.07,1}
+ elseif b.on then fill={C.accent[1]*.62+.03,C.accent[2]*.62+.03,C.accent[3]*.62+.05,1}
  elseif b.kind=='ghost' then fill=b.hover and {1,1,1,.12} or nil
  elseif b.kind=='glass' then fill=b.hover and {1,1,1,.16} or {1,1,1,.07}
  elseif b.hover then fill=C.hover end
@@ -1771,7 +1771,7 @@ local function remember(p)
   local _,new=save(p)
   if new then
    if star then star.label:SetText('ok') end
-   hint:SetText('|cff66d68fАвтосохранено в словарь|r')
+   hint:SetText('|cff3ddc80Автосохранено в словарь|r')
    if L.book and L.book:IsShown() and L.refresh then L.refresh() end
   end
  end
@@ -1815,7 +1815,7 @@ local function contextLine(p)
  -- saved from a tooltip title: the "sentence" is the word itself, nothing to add
  if #fold(c)<=#fold(a)+3 then return '' end
  local s,e=fold(c):find(fold(a),1,true)
- if s then c=c:sub(1,s-1)..'|cffbfb5ff'..c:sub(s,e)..'|r'..c:sub(e+1) end
+ if s then c=c:sub(1,s-1)..'|cff94bcff'..c:sub(s,e)..'|r'..c:sub(e+1) end
  return c
 end
 
@@ -2166,7 +2166,7 @@ local input=CreateFrame('EditBox',nil,practice)
 input:SetPoint('TOPLEFT',60,-300); input:SetSize(W-120,32); input:SetAutoFocus(false)
 input:SetFont(FONT,16,''); input:SetTextInsets(10,10,0,0); input:SetJustifyH('CENTER')
 control(input)
-input.fill:color(.08,.077,.074,1); input.edge:color(C.accent[1],C.accent[2],C.accent[3],.6)
+input.fill:color(.055,.065,.10,1); input.edge:color(C.accent[1],C.accent[2],C.accent[3],.6)
 input:SetTextColor(C.text[1],C.text[2],C.text[3])
 input:SetScript('OnEnterPressed',function(self)
  if practice.question and practice.question.answered then newQuestion(); self:SetText(''); refresh() else answer(self:GetText()) end
@@ -2188,7 +2188,7 @@ do
  function L.paintInput()
   local q=practice.question
   local c,ring,glow=C.accent,.0,0
-  local fill={.085,.082,.079,1}
+  local fill={.055,.065,.10,1}
   if q and q.answered then
    c=q.ok and C.good or (q.noArticle and {.91,.71,.35}) or C.bad
    fill={c[1]*.16+.06,c[2]*.16+.06,c[3]*.16+.06,1}; ring=.85; glow=.25
@@ -2291,9 +2291,9 @@ iconize(cardButtons.flip,'show'); iconize(cardButtons.no,'no'); cardButtons.yes.
 -- Switches: a dark track, a thumb that slides to the chosen segment
 local function segmented(parent,x,y,w,h,list)
  local t=CreateFrame('Frame',nil,parent); t:SetPoint('TOPLEFT',x,-y); t:SetSize(w,h); control(t)
- t.fill:color(.07,.067,.064,.88); t.edge:color(0,0,0,0)
+ t.fill:color(.045,.055,.09,.88); t.edge:color(0,0,0,0)
  local th=CreateFrame('Frame',nil,t); control(th); th:SetFrameLevel(t:GetFrameLevel()+1)
- th.fill:color(C.accent[1]*.34+.07,C.accent[2]*.34+.07,C.accent[3]*.34+.08,1); th.edge:color(0,0,0,0)
+ th.fill:color(C.accent[1]*.66+.03,C.accent[2]*.66+.03,C.accent[3]*.66+.05,1); th.edge:color(0,0,0,0)
  th:Hide()
  for _,b in ipairs(list) do b:SetParent(t); b:SetFrameLevel(t:GetFrameLevel()+2); b.seg=t end
  function t.layout(vis)
@@ -2332,7 +2332,7 @@ do
  sb.hint=fontString(sb,13,C.faint); sb.hint:SetPoint('LEFT',34,0); sb.hint:SetText('Найти слово')
  local function paintSearch()
   local focus=sb:HasFocus()
-  sb.pill:color(.075,.072,.069,1); sb.ring:color(C.accent[1],C.accent[2],C.accent[3],focus and .8 or 0)
+  sb.pill:color(.05,.06,.095,1); sb.ring:color(C.accent[1],C.accent[2],C.accent[3],focus and .8 or 0)
   local c=focus and C.accentText or C.faint; sb.icon:SetVertexColor(c[1],c[2],c[3])
   sb.hint:SetShown((sb:GetText() or '')=='' and not focus)
  end
@@ -2406,7 +2406,7 @@ function L.drawList(n)
     b.right:SetText(t)
     local lvl=math.min(5,p.box or 1)
     for k,d in ipairs(b.dots) do
-     local c=k<=lvl and (lvl>=5 and C.good or C.accentText) or {.32,.30,.29}
+     local c=k<=lvl and (lvl>=5 and C.good or C.accentText) or {.26,.30,.40}
      d:SetVertexColor(c[1],c[2],c[3],1); d:Show()
     end
    end
@@ -2433,7 +2433,7 @@ function L.drawDots(list,msg,tip)
   if not t then t=dotRow:CreateTexture(nil,'ARTWORK'); t:SetTexture(MEDIA..'Dot.tga'); dotRow.tex[i]=t end
   local d=list[i]; local sz=d.current and 11 or 8
   t:SetSize(sz,sz); t:ClearAllPoints(); t:SetPoint('CENTER',dotRow,'LEFT',x0+(i-1)*step+4,0)
-  local c=(d.state=='done' and C.good) or (d.state=='bad' and C.bad) or (d.current and C.accentText) or {.40,.38,.36}
+  local c=(d.state=='done' and C.good) or (d.state=='bad' and C.bad) or (d.current and C.accentText) or {.32,.36,.46}
   t:SetVertexColor(c[1],c[2],c[3],1); t:Show()
  end
  dotRow.more:ClearAllPoints(); dotRow.more:SetPoint('LEFT',dotRow,'LEFT',x0+n*step,0); dotRow.more:SetText(more>0 and ('+'..more) or '')
@@ -2670,7 +2670,7 @@ function L.usage(p)
   if best then src,tr=best[1],best[2] end
  end
  if not src then return end
- return markWord(src,a,'|cffbfb5ff'),markWord(tr,t,'|cffd9d4ff'),own
+ return markWord(src,a,'|cff94bcff'),markWord(tr,t,'|cffcfe0ff'),own
 end
 local MW=300
 local mini=panel(MW,134); mini:SetFrameStrata('MEDIUM'); mini:EnableMouse(true); mini:SetMovable(true); mini:SetClampedToScreen(true)
@@ -2708,7 +2708,7 @@ for i,md in ipairs(MODES) do
 end
 function L.miniMenu()
  if menu:IsShown() then menu:Hide() return end
- menu.fill:color(.09,.086,.083,.98); menu.shade:color(0,0,0,.5)
+ menu.fill:color(.065,.075,.11,.98); menu.shade:color(0,0,0,.5)
  for _,b in ipairs(menu.items) do
   setOn(b,b.mode==mini.mode)
  end
@@ -2900,17 +2900,22 @@ end
 local POS_RU={n='сущ.',v='гл.',a='прил.',r='нар.'}
 function L.sensesFor(p)
  p=L.view(p)
- if p.from~=1 or (p.to~=2 and p.to~=3) or not L.sensesText then return end
+ -- English words: Russian or French; French words: Russian or English
+ local text
+ if p.from==1 and (p.to==2 or p.to==3) then text=L.sensesText
+ elseif p.from==3 and (p.to==2 or p.to==1) then text=L.sensesTextFR end
+ if not text then return end
  local a=words(p)
  if not a or a:find(' ',1,true) then return end
+ a=a:gsub("^[lL]['’]",'')
  local keys={fold(a)}
- local st=stems(fold(a),1); if type(st)=='table' then for _,k in ipairs(st) do keys[#keys+1]=fold(k) end end
+ local st=stems(fold(a),p.from); if type(st)=='table' then for _,k in ipairs(st) do keys[#keys+1]=fold(k) end end
  for _,k in ipairs(keys) do
-  local s0=L.sensesText:find('\n'..k..'\t',1,true)
+  local s0=text:find('\n'..k..'\t',1,true)
   if s0 then
-   local line=L.sensesText:match('\n[^\n\t]+\t([^\n]*)',s0)
-   local ru,fr=line:match('^([^\t]*)\t?(.*)$')
-   local field=p.to==2 and ru or fr
+   local line=text:match('\n[^\n\t]+\t([^\n]*)',s0)
+   local f1,f2=line:match('^([^\t]*)\t?(.*)$')
+   local field=p.to==2 and f1 or f2
    if field and field~='' then
     local out={}
     for pos,list in field:gmatch('(%a):([^;]+)') do
@@ -2982,14 +2987,14 @@ function L.meaningLine(list,here,p)
   local parts={}
   for _,g in ipairs(groups) do
    local ws={}
-   for _,w in ipairs(g.words) do ws[#ws+1]=(hs and stemOf(w)==hs) and ('|cffbfb5ff'..w..'|r') or w end
-   parts[#parts+1]='|cff78716c'..g.pos..'|r '..table.concat(ws,', ')
+   for _,w in ipairs(g.words) do ws[#ws+1]=(hs and stemOf(w)==hs) and ('|cff94bcff'..w..'|r') or w end
+   parts[#parts+1]='|cff6f7891'..g.pos..'|r '..table.concat(ws,', ')
   end
   return table.concat(parts,'   ')
  end
  if #list==0 then return '' end
  local parts={}
- for _,m in ipairs(list) do parts[#parts+1]=(m==here) and ('|cffbfb5ff'..m..'|r') or m end
+ for _,m in ipairs(list) do parts[#parts+1]=(m==here) and ('|cff94bcff'..m..'|r') or m end
  return 'ещё значения: '..table.concat(parts,'  ·  ')
 end
 -- typed vs expected: case, ё/е, punctuation, articles do not matter; a different ending of the
@@ -3132,7 +3137,7 @@ function L.refreshMini()
   -- cards: grade right away; the translation waits under frosted glass until clicked
   if mini.shown then
    local more=L.otherMeanings(p,(select(2,words(L.view(p)))))
-   mini.hint:SetText(ans..(#more>0 and ('|cff78716c  ·  '..table.concat(more,', ',1,math.min(2,#more))..'|r') or ''))
+   mini.hint:SetText(ans..(#more>0 and ('|cff6f7891  ·  '..table.concat(more,', ',1,math.min(2,#more))..'|r') or ''))
   else
    rv:SetWidth(rv.text:GetStringWidth()+40); rv:Show(); L.paintReveal()
   end
@@ -3263,7 +3268,7 @@ end
 function L.toggleSnow()
  db.snow=not snowOn()
  L.applySnow()
- DEFAULT_CHAT_FRAME:AddMessage('|cffbfb5ffWordLens:|r снег '..(db.snow and 'включён' or 'выключен'))
+ DEFAULT_CHAT_FRAME:AddMessage('|cff94bcffWordLens:|r снег '..(db.snow and 'включён' or 'выключен'))
 end
 L.season=season
 end
@@ -3342,7 +3347,7 @@ function L.onbDraw()
    L.iconize(b,o[4] and 'yes' or o[5]); setOn(b,o[4] and true or false)
   end
  end
- for i,t in ipairs(ob.dots) do local c=i==ob.i and C.accentText or (i<ob.i and C.good or {.35,.33,.31}); t:SetVertexColor(c[1],c[2],c[3]) end
+ for i,t in ipairs(ob.dots) do local c=i==ob.i and C.accentText or (i<ob.i and C.good or {.28,.32,.42}); t:SetVertexColor(c[1],c[2],c[3]) end
  back:SetShown(ob.i>1)
  nextB.label:SetText(ob.i<5 and 'Дальше' or 'Начать'); L.iconize(nextB,ob.i<5 and 'next' or 'yes'); L.paint(nextB)
 end
@@ -3442,7 +3447,7 @@ refresh=function()
   if practice.shown then
    local _,_,from,to,a,t=sides(p)
    local more,here=L.otherMeanings(p,t)
-   qAnswer:SetText(shown(p,'answer')..(here and here~=t and ('  |cff9a9590·|r  '..here..' |cff78716c(в твоём предложении)|r') or ''))
+   qAnswer:SetText(shown(p,'answer')..(here and here~=t and ('  |cff98a2b8·|r  '..here..' |cff6f7891(в твоём предложении)|r') or ''))
    qInfo:SetText(L.meaningLine(more,here,p))
    local g=grammar(t,to) or grammar(a,from)
    local src,tr,own=L.usage(p)
@@ -3471,9 +3476,9 @@ refresh=function()
    else
     input:Show()
     if q.answered then
-     if q.ok then qAnswer:SetText('|cff66d68fВерно!|r  '..shown(p,'answer'))
-     elseif q.noArticle then qAnswer:SetText('|cffe8b45aНужен артикль:|r '..shown(p,'answer'))
-     else qAnswer:SetText('|cfff07373Правильно:|r '..shown(p,'answer')) end
+     if q.ok then qAnswer:SetText('|cff3ddc80Верно!|r  '..shown(p,'answer'))
+     elseif q.noArticle then qAnswer:SetText('|cffffbd40Нужен артикль:|r '..shown(p,'answer'))
+     else qAnswer:SetText('|cffff5c66Правильно:|r '..shown(p,'answer')) end
     end
    end
    testButtons.next:SetShown(q.answered~=nil)
@@ -3493,7 +3498,7 @@ refresh=function()
    local item=log[(dlg.page-1)*per+i]
    local cf=dlg.cards[i]; local fs=dlg.rows[i]
    cf:SetShown(item~=nil); fs:SetShown(item~=nil)
-   if item then fs:SetText('|cffbfb5ff'..(item.speaker or 'NPC')..':|r '..(item.text or '')) end
+   if item then fs:SetText('|cff94bcff'..(item.speaker or 'NPC')..':|r '..(item.text or '')) end
   end
   dlg.pageText:SetText(dlg.page..' / '..dPages)
   dlg.prevB:SetShown(dlg.page>1); dlg.nextB:SetShown(dlg.page<dPages)
@@ -3528,7 +3533,7 @@ local function saveActive()
  local _,new=save(active)
  paintMark(true); L.showGreens()
  star.label:SetText('ok')
- hint:SetText(new and '|cff66d68fДобавлено в словарь|r' or 'Уже в словаре')
+ hint:SetText(new and '|cff3ddc80Добавлено в словарь|r' or 'Уже в словаре')
  refresh()
 end
 star=button(card,0,0,30,24,'+',saveActive)
@@ -3969,7 +3974,7 @@ explain=function()
  local foci=GetMouseFoci and GetMouseFoci()
  local f=type(foci)=='table' and foci[1] or GetMouseFocus and GetMouseFocus()
  local fname=f and (f.IsForbidden and f:IsForbidden() and 'защищённое окно игры' or (f.GetName and f:GetName()) or 'окно без имени') or 'мир'
- out:AddMessage('|cffbfb5ffWordLens debug:|r под курсором: '..tostring(fname))
+ out:AddMessage('|cff94bcffWordLens debug:|r под курсором: '..tostring(fname))
  if GetTime()-textsAt>1 then collect() end
  local x,y=GetCursorPosition()
  local n=0
@@ -4094,7 +4099,7 @@ function L.drawCloze()
   qInfo:SetText('Сохраняй слова из квестов и подсказок: здесь появятся предложения, где ты их встретил.')
   return
  end
- local gap=q.answered and ((q.ok and '|cff66d68f' or '|cff66d68f')..q.right..'|r') or '|cff8b7cf6_______|r'
+ local gap=q.answered and ((q.ok and '|cff3ddc80' or '|cff3ddc80')..q.right..'|r') or '|cff336bff_______|r'
  qWord:SetText('')
  qContext:SetText(q.before..gap..q.after)
  qInfo:SetText(q.answered and (q.ok and 'Верно' or 'Это слово: '..q.right) or ('Вставь слово: «'..(q.hint or '')..'»'))
@@ -4231,7 +4236,7 @@ function L.updateGoalRing()
 end
 function L.headerLine(from,to)
  local done,goal=L.goalProgress()
- local g=goal>0 and ((done>=goal and '|cff66d68f' or '')..'сегодня '..done..' из '..goal..(done>=goal and '|r' or '')) or ('сегодня '..done)
+ local g=goal>0 and ((done>=goal and '|cff3ddc80' or '')..'сегодня '..done..' из '..goal..(done>=goal and '|r' or '')) or ('сегодня '..done)
  local st=(db.stats.streak or 0)>1 and ('   серия '..db.stats.streak..' дн.') or ''
  local lv=L.level()
  return from..' → '..to..'   '..g..st..'   изучено '..L.learnedCount()..' из '..#db.words..'   ур. '..lv..' · '..(db.xp or 0)..' XP'
@@ -4303,11 +4308,11 @@ local function layout()
  local srcWord=p.rawWord
  local origLine
  if srcWord and srcWord~='' and fold(srcWord)~=fold(v[p.from]) then
-  origLine=langs[p.from]..'  '..srcWord..'  |cff9a9590← '..baseText..'|r'
+  origLine=langs[p.from]..'  '..srcWord..'  |cff98a2b8← '..baseText..'|r'
  else
   local lem=not v[p.from]:find(' ',1,true) and lemmaOf(v[p.from],p.from)
   if lem and lem~=fold(v[p.from]) then
-   origLine=langs[p.from]..'  '..baseText..'  |cff9a9590← '..lem..'|r'
+   origLine=langs[p.from]..'  '..baseText..'  |cff98a2b8← '..lem..'|r'
   else
    origLine=langs[p.from]..'  '..baseText
   end
@@ -4317,7 +4322,7 @@ local function layout()
  local ph=db.ipa~='off' and (p.from==2 and transcription(v[p.to],p.to) or transcription(v[p.from],p.from)) or nil
  phonetic:SetText(ph or ''); phonetic:SetShown(ph~=nil)
  local g=grammar(v[p.to],p.to) or grammar(v[p.from],p.from)
- if v[4]=='~' then g=(g and (g..'\n') or '')..'|cff78716c≈ перевод по текстам игры|r' end
+ if v[4]=='~' then g=(g and (g..'\n') or '')..'|cff6f7891≈ перевод по текстам игры|r' end
  gram:SetText(g or ''); gram:SetShown(g~=nil)
  local more,here={},nil
  if db.variants and L.otherMeanings then more,here=L.otherMeanings(p,v[p.to]) end
@@ -4325,13 +4330,13 @@ local function layout()
  alt:SetText(mline)
  alt:SetShown(mline~='')
  -- the text under the mouse uses another meaning: say it right under the main one
- if here and here~=v[p.to] then result:SetText(withArticle(v[p.to],p.to,true)..'  |cff9a9590·|r  |cffbfb5ff'..here..'|r |cff78716c(здесь)|r') end
+ if here and here~=v[p.to] then result:SetText(withArticle(v[p.to],p.to,true)..'  |cff98a2b8·|r  |cff94bcff'..here..'|r |cff6f7891(здесь)|r') end
  local ex=db.examples and examples(p) or {}
  exTitle:SetShown(#ex>0)
  for i,t in ipairs(exLines) do
   local e=ex[i]
   t:SetShown(e~=nil)
-  if e then t:SetText('|cffedecea'..e[1]..'|r  |cffa8a29e'..e[2]..'|r') end
+  if e then t:SetText('|cffeef1f8'..e[1]..'|r  |cffa8b0c4'..e[2]..'|r') end
  end
  hint:SetShown(db.save)
  local i=saved(p)
@@ -4584,7 +4589,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
   elseif msg=='setup' then L.onboarding()
   elseif msg=='debug' then
    db.debug=not db.debug
-   DEFAULT_CHAT_FRAME:AddMessage('|cffbfb5ffWordLens:|r отладка '..(db.debug and 'включена: держи '..keyNames[db.key]..' над текстом, который не переводится' or 'выключена'))
+   DEFAULT_CHAT_FRAME:AddMessage('|cff94bcffWordLens:|r отладка '..(db.debug and 'включена: держи '..keyNames[db.key]..' над текстом, который не переводится' or 'выключена'))
   elseif book:IsShown() then book:Hide() else open(1) end
  end
  events:SetScript('OnUpdate',update)
@@ -4593,7 +4598,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
  if not db.onboarded then C_Timer.After(2,function() if not db.onboarded then L.onboarding() end end) end
  -- a gentle reminder once per session
  local due=dueCount()
- if due>0 then DEFAULT_CHAT_FRAME:AddMessage('|cffbfb5ffWordLens:|r к повторению '..due..' сл. — /wl или книга у миникарты.') end
+ if due>0 then DEFAULT_CHAT_FRAME:AddMessage('|cff94bcffWordLens:|r к повторению '..due..' сл. — /wl или книга у миникарты.') end
 end)
 L.open=function(i) open(i) end
 L.book,L.card,L.practice,L.newQuestion,L.answer,L.save,L.grade=book,card,practice,newQuestion,answer,save,grade

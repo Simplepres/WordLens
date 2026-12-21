@@ -31,8 +31,8 @@ ICONS = {  # file name in the addon : Lucide icon
     'repeat': 'rotate-ccw', 'plus': 'plus', 'swap': 'arrow-left-right', 'lang': 'languages',
     'star': 'star', 'search': 'search', 'expand': 'maximize-2', 'cloze': 'text-cursor-input', 'speak': 'volume-2', 'goal': 'target', 'quest': 'scroll-text', 'down': 'chevron-down',
 }
-VIOLET = (0.545, 0.486, 0.965)
-INDIGO = (0.33, 0.27, 0.80)
+VIOLET = (0.30, 0.55, 1.0)   # top-left of the logo: bright blue
+INDIGO = (0.08, 0.22, 0.80)  # bottom-right: deep blue, like the banner sky
 
 
 def save_tga(img, path):
@@ -84,7 +84,7 @@ def logo(size=64, rim=False):
         d = ImageDraw.Draw(img)
         f = ImageFont.truetype(face, int(13 * k))
         d.text((cx - 8.8 * k, cy - 8.2 * k), 'A', font=f, fill=(255, 255, 255, 255))
-        d.text((cx + 0.6 * k, cy - 8.2 * k), 'Я', font=f, fill=(225, 220, 255, 255))
+        d.text((cx + 0.6 * k, cy - 8.2 * k), 'Я', font=f, fill=(215, 230, 255, 255))
         return img
     except OSError:
         return surface_to_image(s, size)
