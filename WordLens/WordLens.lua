@@ -2222,6 +2222,7 @@ input:SetScript('OnEscapePressed',function(self) self:ClearFocus() end)
 testButtons.input=input
 own[input]=true
 book:HookScript('OnHide',function() input:ClearFocus() end)
+book:HookScript('OnShow',function() C_Timer.After(.05,function() if book:IsShown() then L.refresh(); L.retext() end end); C_Timer.After(.5,function() if book:IsShown() then L.refresh(); L.retext() end end) end)
 do
  input:SetSize(W-80,46); input:SetFont(FONT,17,''); input:SetTextInsets(20,54,0,0)
  input.fill:color(0,0,0,0); input.edge:color(0,0,0,0)
@@ -2522,7 +2523,11 @@ function L.layoutPractice(mode,n)
   local total,first=0,true
   for _,it in ipairs(items) do
    local t=it[1]:GetText(); it.on=t~=nil and t~=''
-   if it.on then it.h=it[1]:GetStringHeight(); total=total+it.h+(first and 0 or it[2]); first=false end
+   if it.on then
+    it.h=it[1]:GetStringHeight()
+    -- a font not loaded yet measures 0: count one line of its size so nothing overlaps
+    if type(it.h)~='number' or it.h<1 then local _,size=it[1]:GetFont(); it.h=(type(size)=='number' and size or 14)*1.3 end
+    total=total+it.h+(first and 0 or it[2]); first=false end
   end
   local y=top+math.max(0,(bottom-top-total)/2); first=true
   for _,it in ipairs(items) do
@@ -3163,6 +3168,14 @@ local function makeChoice(i)
  return {id=i,right=ans,options=opts}
 end
 -- the right side of the mini stats line: bonus, level, XP, learned; parts that do not fit are dropped
+-- a long answer on a small button: a smaller size first (down to 10), cut with "…" only after that
+function L.fitLabel(b)
+ local room=(type(b:GetWidth())=='number' and b:GetWidth() or 120)-14
+ for size=12,10,-1 do
+  b.label:SetFont(FONT,size,'')
+  local w=b.label:GetStringWidth(); if type(w)~='number' or w<=room then break end
+ end
+end
 function L.miniStats(bonus)
  local parts={}
  if bonus>1 then parts[#parts+1]='|cff3ddc80+'..math.floor((bonus-1)*100+.5)..'% XP|r' end
@@ -3222,11 +3235,12 @@ function L.refreshMini()
  elseif m=='test' then
   if not mini.q or mini.q.id~=mini.cursor then mini.q=makeChoice(mini.cursor) end
   local q=mini.q
-  mini.hint:SetTextColor(C.sub[1],C.sub[2],C.sub[3]); mini.hint:SetText(q.answered and (q.ok and 'Верно' or ('Правильно: '..q.right)) or 'Выбери перевод')
+  mini.hint:SetTextColor(C.sub[1],C.sub[2],C.sub[3]); mini.hint:SetText(q.answered and (q.ok and 'Верно' or ('Правильно: '..q.right)) or '')
   for k=1,4 do
    local b,o=miniOpts[k],q.options[k]
    if o then
     b.value=o; b.label:SetText(o); b:Show()
+    L.fitLabel(b)
     b.mark=q.answered and ((o==q.right and C.good) or (o==q.answered and C.bad)) or nil
     b:Enable(); if q.answered then b:Disable() end
     L.paint(b)
@@ -3293,6 +3307,7 @@ function L.toggleMini(on)
  if L.pinB then setOn(L.pinB,on) end
 end
 L.mini=mini
+mini:HookScript('OnShow',function() C_Timer.After(.05,function() L.refreshMini(); L.retext() end); C_Timer.After(.5,function() L.refreshMini(); L.retext() end) end)
 -- the pin in the book's header
 local pinB=button(book,W-82,16,28,28,'',function() L.toggleMini() end); pinB.kind='ghost'; iconize(pinB,'pin',true)
 pinB.tip='Закрепить мини-окно: повторяй слова на ходу'
@@ -3658,6 +3673,13 @@ refresh=function()
  book:SetScale(scale); card:SetScale(scale)
 end
 L.refresh=refresh
+-- set every button label again: text first drawn before its font loaded comes back
+function L.retext()
+ for _,b in ipairs(buttons) do
+  local fs=b.label; local t=fs and fs:GetText()
+  if t and t~='' then fs:SetText(''); fs:SetText(t) end
+ end
+end
 -- The book and the mini window show the same dictionary: an answer in one updates the other.
 -- Run a moment later, after the window that graded has moved on by itself.
 function L.syncWindows(i,fromMini)
