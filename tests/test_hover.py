@@ -107,6 +107,13 @@ def main():
     rects = L.greenRects(region, 1)
     n = len(rects) if rects else 0
     check(n == SPELL.lower().count('target'), f'saved "target": all {n} places in the text are marked green')
+    # learning French on an English client: the English text still shows your saved words
+    db.source = 3; db.target = 2
+    rects = L.greenRects(region, 1)
+    check(rects and len(rects) == SPELL.lower().count('target'), 'French learner, English text: saved words are still marked')
+    row, rect, x, where = hover('caused')
+    check(row is not None, 'French learner, English client: hovering English text still translates')
+    db.source = 1
     print(f'{passed} hover checks passed')
 
 

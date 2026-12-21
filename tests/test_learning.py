@@ -107,6 +107,11 @@ def main():
     check(first.word not in got2, 'quest words: a saved word is not offered again')
     check(first.p.context and first.word.lower() in first.p.context.lower(), 'quest words: saved with the sentence it came from')
 
+    # quest words for a French learner on an English client: the quest text is English
+    db.source = 3; db.target = 2
+    pick3 = L.questWords(text)
+    check(len(pick3) >= 1, f'French learner: quest words are still offered from English quest text ({len(pick3)})')
+    db.source = 1
     # the quest-words window stays after the quest is taken (QUEST_FINISHED), until closed
     qw = L.questPanel
     qw.Show = lua.eval('function(f) f._shown = true end'); qw.Hide = lua.eval('function(f) f._shown = false end')
