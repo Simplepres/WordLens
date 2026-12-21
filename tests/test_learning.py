@@ -248,6 +248,25 @@ def main():
     v = L.view(lua.table(row='Target\tЦель\t', **{'from': 1, 'to': 2}))
     check(v['from'] == 1 and v.to == 2, 'no French in the row: the word keeps its own pair')
     db.source = 1
+    # several meanings: the other ones listed; the sentence the word was met in picks its meaning
+    db.source = 1; db.target = 2
+    r_order = L.translate('order')[0] if isinstance(L.translate('order'), tuple) else L.translate('order')
+    po = lua.table(row=r_order, **{'from': 1, 'to': 2})
+    more, here = L.otherMeanings(po, r_order.split('\t')[1])
+    more = [more[i] for i in range(1, len(more) + 1)]
+    check(len(more) >= 2 and all(m.lower() != r_order.split('\t')[1].lower() for m in more), f'order: other meanings {more}')
+    line = L.meaningLine(lua.table(*more), None)
+    check(line.startswith('ещё значения: '), 'the card line lists them')
+    # a sentence whose translation the game has picks the meaning used there
+    sents = [r for r in rows if ' order' in r.split('\t')[0].lower() and len(r.split('\t')[0].split()) >= 4 and r.split('\t')[1]]
+    picked = None
+    for sr in sents[:200]:
+        pc = lua.table(row=r_order, context=sr.split('\t')[0], **{'from': 1, 'to': 2})
+        _, h = L.otherMeanings(pc, r_order.split('\t')[1])
+        if h:
+            picked = (sr, h); break
+    check(picked is not None and picked[1][:4].lower().replace('ё', 'е') in picked[0].split('\t')[1].lower().replace('ё', 'е'),
+          f'the meaning used in the sentence is found in its translation ({picked[1] if picked else None!r})')
     # one dictionary for the account: a second character's words are merged in, the same word keeps
     # the better progress, XP adds up
     acc = lua.eval('{words = {{row = "a\\tA\\t", ["from"] = 1, to = 2, box = 2, ivl = 1}}, xp = 100, stats = {}}')

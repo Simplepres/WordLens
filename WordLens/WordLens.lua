@@ -2919,6 +2919,39 @@ function L.meanings(p)
  end
  return out
 end
+-- Other meanings for a word (not the main one), and which of them the sentence it was met in
+-- uses: if the game has that sentence translated, the meaning found in the translation wins.
+local function stemOf(x)
+ local c={} for ch in fold(x):gsub('ё','е'):gmatch('[%z\1-\127\194-\244][\128-\191]*') do c[#c+1]=ch end
+ local n=#c>=6 and #c-2 or (#c>=4 and #c-1 or #c)
+ return table.concat(c,'',1,n)
+end
+function L.otherMeanings(p,main)
+ local all=L.meanings(p)
+ local mk=main and stemOf(main)
+ local out={}
+ for _,m in ipairs(all) do if #out<4 and stemOf(m)~=mk then out[#out+1]=m end end
+ local here
+ local c=p.context
+ if c and #c<=500 then
+  local row=translate(c)
+  local v=row and split(row)
+  local vp=L.view(p)
+  local tr=v and v[vp.to]
+  local fc=v and fold(v[vp.from] or '')
+  if tr and tr~='' and fc~='' and #fc>#fold(words(p) or '')+3 then
+   local ft=fold(tr):gsub('ё','е')
+   for _,m in ipairs(all) do if ft:find(stemOf(m),1,true) then here=m break end end
+  end
+ end
+ return out,here
+end
+function L.meaningLine(list,here)
+ if #list==0 then return '' end
+ local parts={}
+ for _,m in ipairs(list) do parts[#parts+1]=(m==here) and ('|cffbfb5ff'..m..'|r') or m end
+ return 'ещё значения: '..table.concat(parts,'  ·  ')
+end
 -- typed vs expected: case, ё/е, punctuation, articles do not matter; a different ending of the
 -- same word (Russian/French) is fine for longer words (припасы = припас)
 function L.typedMatches(typed,meanings)
@@ -3057,7 +3090,9 @@ function L.refreshMini()
   L.layoutMini(finish(BY+BH+2,p,q.answered~=nil))
  else
   -- cards: grade right away; the translation waits under frosted glass until clicked
-  if mini.shown then mini.hint:SetText(ans)
+  if mini.shown then
+   local more=L.otherMeanings(p,(select(2,words(L.view(p)))))
+   mini.hint:SetText(ans..(#more>0 and ('|cff78716c  ·  '..table.concat(more,', ',1,math.min(2,#more))..'|r') or ''))
   else
    rv:SetWidth(rv.text:GetStringWidth()+40); rv:Show(); L.paintReveal()
   end
@@ -3366,7 +3401,9 @@ refresh=function()
   qContext:SetText(practice.reverse and '' or contextLine(p))
   if practice.shown then
    local _,_,from,to,a,t=sides(p)
-   qAnswer:SetText(shown(p,'answer'))
+   local more,here=L.otherMeanings(p,t)
+   qAnswer:SetText(shown(p,'answer')..(here and here~=t and ('  |cff9a9590·|r  '..here..' |cff78716c(в твоём предложении)|r') or ''))
+   qInfo:SetText(L.meaningLine(more,here))
    local g=grammar(t,to) or grammar(a,from)
    local src,tr,own=L.usage(p)
    if own then qContext:SetText('') end -- the same sentence comes below, now with its translation
@@ -4242,9 +4279,12 @@ local function layout()
  local g=grammar(v[p.to],p.to) or grammar(v[p.from],p.from)
  if v[4]=='~' then g=(g and (g..'\n') or '')..'|cff78716c≈ перевод по текстам игры|r' end
  gram:SetText(g or ''); gram:SetShown(g~=nil)
- local more=db.variants and variants(p) or {}
- alt:SetText(#more>0 and ('также: '..table.concat(more,', ')) or '')
+ local more,here={},nil
+ if db.variants and L.otherMeanings then more,here=L.otherMeanings(p,v[p.to]) end
+ alt:SetText(L.meaningLine and L.meaningLine(more,here) or '')
  alt:SetShown(#more>0)
+ -- the text under the mouse uses another meaning: say it right under the main one
+ if here and here~=v[p.to] then result:SetText(withArticle(v[p.to],p.to,true)..'  |cff9a9590·|r  |cffbfb5ff'..here..'|r |cff78716c(здесь)|r') end
  local ex=db.examples and examples(p) or {}
  exTitle:SetShown(#ex>0)
  for i,t in ipairs(exLines) do
