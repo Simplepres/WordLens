@@ -37,6 +37,10 @@
 
 Интервальное повторение как в Anki: после верного ответа слово вернётся через день, потом через 3 дня, дальше интервал растёт на «лёгкость» слова (×2,5 и больше для лёгких слов). Ошибка возвращает слово через 10 минут и делает его «тяжелее», так что оно будет приходить чаще. Уровень 1–5 следует за интервалом.
 
+**Первый запуск.** Пять коротких шагов: что учим (язык текста и перевода), какой клавишей переводить, сколько слов в день (5 / 10 / 20 / 30), где повторять (мини-окно, слова из заданий, полёт, снег). Пройти заново: `/wl setup` или «Пройти настройку» в настройках.
+
+**Бонус после цели.** Когда цель на день выполнена, каждый ответ до конца дня даёт +20% опыта, а после двойной цели — +50%. Это видно в мини-окне («Сегодня 12/10 +20% XP») и в поздравлениях.
+
 **Опыт и уровни.** За верный ответ +10 XP (+15 в серии от пяти), за попытку +2, за выученное слово (5-й уровень) +25 и поздравление. Уровень n нужен 50·n·(n−1) XP: 2-й — 100, 3-й — 300, 4-й — 600. В мини-окне над полоской: «Сегодня 3 / 10» слева, уровень, XP и сколько слов изучено справа; в шапке книги — то же.
 
 **Цель на день** (по умолчанию 10 повторений, меняется в настройках): кольцо вокруг значка у миникарты заполняется, при выполнении — поздравление. В шапке книги видно «сегодня 4 из 10» и серию дней.
@@ -91,6 +95,6 @@ These run the real addon files in .toc order on a WoW API mock via lupa (`pip in
 - `python3 tests/test_english.py`: the English core, contractions, phrasal verbs, irregular plurals, the packed data (29)
 - `python3 tests/test_extras.py`: icons, banner, celebrations, achievements, mini window, flights, snow, switches, progress dots (116)
 - `python3 tests/test_hover.py`: the hovered word in wrapped text, green marks for saved words (13)
-- `python3 tests/test_learning.py`: intervals, cloze, quest words, daily goal, dictionary search and filters, voice, usage sentences, mini typing, mini resizing, word meanings, XP and levels (43)
+- `python3 tests/test_learning.py`: intervals, cloze, quest words, daily goal, dictionary search and filters, voice, usage sentences, mini typing, mini resizing, word meanings, XP and levels, bonus XP, onboarding (51)
 
 Not a replacement for a check in the game.

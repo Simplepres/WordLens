@@ -199,7 +199,7 @@ def main():
     check(L.typedMatches('Припасы', lua.table('припас')) is True, 'a different ending of a longer word counts (припасы = припас)')
     check(L.typedMatches('кот', lua.table('кит')) is False, 'a different short word does not count')
     # XP and levels: 10 for right, 2 for trying; level 2 at 100 XP; a learned word gives 25
-    db.xp = 0
+    db.xp = 0; db.goal = 0
     L.feedback(True); L.feedback(False)
     check(db.xp == 12, f'XP: right +10, miss +2 ({db.xp})')
     lv = L.level(100)
@@ -213,6 +213,29 @@ def main():
     L.refreshMini(); q = mini.tq; xp0 = db.xp
     L.miniSkip()
     check(q.skipped is True and q.ok is False and db.words[1].box == 1 and db.xp == xp0, '"Не знаю": a miss, the answer shown, no XP')
+    # bonus XP after the goal: x1.2, then x1.5 after twice the goal
+    db.goal = 4; db.stats.day = lua.eval('os.date("%Y-%m-%d")')
+    db.stats.today = 2
+    check(L.xpBonus() == 1, 'no bonus before the goal')
+    db.stats.today = 5
+    check(abs(L.xpBonus() - 1.2) < 1e-9, '+20% XP after the goal')
+    db.stats.today = 8
+    check(abs(L.xpBonus() - 1.5) < 1e-9, '+50% XP after twice the goal')
+    xp0 = db.xp; L.practice.combo = 0
+    L.feedback(True)
+    check(db.xp - xp0 == 15, f'a right answer after twice the goal: 15 XP ({db.xp - xp0})')
+    # onboarding: shown on the first start, steps change the settings
+    ob = L.onbPanel
+    L.onboarding()
+    check(ob.i == 1, 'onboarding starts at step 1')
+    for k in range(4):
+        ob.i = ob.i + 1; L.onbDraw()
+    check(ob.i == 5, 'onboarding goes through all five steps')
+    ob.i = 3; L.onbDraw()
+    ob.opts[3].pick()
+    check(db.goal == 20, f'onboarding: picking "Серьёзный" sets the goal to 20 ({db.goal})')
+    ob.i = 1; L.onbDraw(); ob.opts[2].pick()
+    check(db.source == 3 and db.target == 2, 'onboarding: picking "Французский → русский" sets the languages')
     print(f'{passed} learning checks passed')
 
 
