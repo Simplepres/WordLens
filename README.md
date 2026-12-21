@@ -18,7 +18,7 @@
 
 ## Установка
 
-[Скачать WordLens 0.13.0](https://github.com/Simplepres/WordLens/archive/refs/heads/main.zip) (архив ветки main), из него скопировать папку `WordLens` в `World of Warcraft/_forever_/Interface/AddOns` и **полностью перезапустить игру**: новые файлы `/reload` не загружает. Раздел [Releases](https://github.com/Simplepres/WordLens/releases) пока содержит только старую 0.2.0.
+[Скачать WordLens 0.14.0](https://github.com/Simplepres/WordLens/archive/refs/heads/main.zip) (архив ветки main), из него скопировать папку `WordLens` в `World of Warcraft/_forever_/Interface/AddOns` и **полностью перезапустить игру**: новые файлы `/reload` не загружает. Раздел [Releases](https://github.com/Simplepres/WordLens/releases) пока содержит только старую 0.2.0.
 
 ## English
 
@@ -26,7 +26,7 @@ Hold Alt and point at any text in WoW Forever: the word is highlighted and a car
 
 ## Данные и лицензии
 
-Названия и строки игры — из пакетов Forever Rosetta Stone enUS, ruRU и frFR (`WordLens/Rosetta-License.md`); игровые тексты © Blizzard Entertainment. `WordLens/build.py` собирает `Lexicon.lua`, `tools/build_examples.py` по нему собирает `Examples.lua`: примеры, род французских существительных, переводы обычных слов и выбор значений. Формы слов, переводы по выравниванию и транскрипции собирают `tools/build_forms.py`, `tools/build_wikt.py` (Wiktionary через Kaikki, CC BY-SA) и `tools/build_ipa.py`; `tools/pack_forms.py` ужимает `Forms.lua` до слов игры. Шрифты Geist и Noto Sans (подмножество для IPA): SIL Open Font License (`WordLens/Fonts/`). Иконки: [Lucide](https://lucide.dev), ISC (`WordLens/Media/Icons/Lucide-LICENSE.txt`), `tools/build_icons.py`; значок аддона и баннер нарисованы для WordLens (`tools/make_hero.py картинка.png` ставит свою картинку в баннер). Текстуры окон: `tools/build_media.py`.
+Названия и строки игры — из пакетов Forever Rosetta Stone enUS, ruRU и frFR (`WordLens/Rosetta-License.md`); игровые тексты © Blizzard Entertainment. `WordLens/build.py` собирает `Lexicon.lua`, `tools/build_examples.py` по нему собирает `Examples.lua`: примеры, род французских существительных, переводы обычных слов и выбор значений. Значения по частям речи (`Senses.lua`) собирает `tools/build_senses.py` из английского Викисловаря (Kaikki.org, CC BY-SA 4.0). Формы слов, переводы по выравниванию и транскрипции собирают `tools/build_forms.py`, `tools/build_wikt.py` (Wiktionary через Kaikki, CC BY-SA) и `tools/build_ipa.py`; `tools/pack_forms.py` ужимает `Forms.lua` до слов игры. Шрифты Geist и Noto Sans (подмножество для IPA): SIL Open Font License (`WordLens/Fonts/`). Иконки: [Lucide](https://lucide.dev), ISC (`WordLens/Media/Icons/Lucide-LICENSE.txt`), `tools/build_icons.py`; значок аддона и баннер нарисованы для WordLens (`tools/make_hero.py картинка.png` ставит свою картинку в баннер). Текстуры окон: `tools/build_media.py`.
 
 ## Проверки
 
@@ -35,7 +35,7 @@ Hold Alt and point at any text in WoW Forever: the word is highlighted and a car
 - `python3 tests/test_lookup.py`: переводы, формы слов, транскрипции, французский, глаголы, вкладки книги.
 - `python3 tests/test_english.py`: английское ядро, сокращения, фразовые глаголы, упакованные данные (29).
 - `python3 tests/test_extras.py`: иконки, баннер, анимации, достижения, мини-окно, полёты, снег, переключатели, точки прогресса (116).
-- `python3 tests/test_learning.py`: интервалы, «Пропуск», слова задания, цель на день, поиск и фильтры словаря, озвучка, примеры, мини-ввод, размер мини-окна, значения слова, опыт и уровни, бонус после цели, онбординг, общий словарь, выбранная пара, язык клиента, значения слова (61).
+- `python3 tests/test_learning.py`: интервалы, «Пропуск», слова задания, цель на день, поиск и фильтры словаря, озвучка, примеры, мини-ввод, размер мини-окна, значения слова, опыт и уровни, бонус после цели, онбординг, общий словарь, выбранная пара, язык клиента, значения по частям речи (65).
 - `python3 tests/test_hover.py`: наведение на слова в переносимом тексте (двойные пробелы после точки), зелёные метки сохранённых слов, другой язык клиента (15).
 - `python3 tests/test_smoke.py`: каждая страница, режим практики и мини-окна рисуется без ошибок — пустой словарь и со словами, все пары языков, прямое и обратное направление (429).
 - `python3 tests/check_glyphs.py`: все символы, которые может показать аддон, есть в шрифте.

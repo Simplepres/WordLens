@@ -267,6 +267,20 @@ def main():
             picked = (sr, h); break
     check(picked is not None and picked[1][:4].lower().replace('ё', 'е') in picked[0].split('\t')[1].lower().replace('ё', 'е'),
           f'the meaning used in the sentence is found in its translation ({picked[1] if picked else None!r})')
+    # meanings by part of speech (Wiktionary): bear = медведь / носить; the typed verb counts
+    rb = L.translate('bear'); rb = rb[0] if isinstance(rb, tuple) else rb
+    pb = lua.table(row=rb, **{'from': 1, 'to': 2})
+    groups = L.sensesFor(pb)
+    got = {groups[i].pos: [groups[i].words[k] for k in range(1, len(groups[i].words) + 1)] for i in range(1, len(groups) + 1)}
+    check('сущ.' in got and 'гл.' in got and 'медведь' in got['сущ.'] and 'носить' in got['гл.'], f'bear by part of speech: {got}')
+    line = L.meaningLine(lua.table(), None, pb)
+    check('сущ.' in line and 'гл.' in line, 'the card line groups meanings by part of speech')
+    msb = L.meanings(pb); msb = [msb[i] for i in range(1, len(msb) + 1)]
+    check(L.typedMatches('носить', lua.table(*msb)) is True, 'typing "носить" for "bear" counts')
+    db.target = 3
+    gf = L.sensesFor(pb)
+    check(gf and any('porter' in [gf[i].words[k] for k in range(1, len(gf[i].words) + 1)] for i in range(1, len(gf) + 1)), 'English -> French meanings too (bear: porter)')
+    db.target = 2
     # one dictionary for the account: a second character's words are merged in, the same word keeps
     # the better progress, XP adds up
     acc = lua.eval('{words = {{row = "a\\tA\\t", ["from"] = 1, to = 2, box = 2, ivl = 1}}, xp = 100, stats = {}}')
