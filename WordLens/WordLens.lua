@@ -1882,7 +1882,7 @@ do -- progress in a dark pill beside the title: the banner art stays free of tex
  local pill=CreateFrame('Frame',nil,book); pill:SetHeight(24); pill:SetPoint('LEFT',heading,'RIGHT',12,-1); control(pill)
  pill:EnableMouse(true); own[pill]=true
  local function txt(size,col) local f=pill:CreateFontString(nil,'OVERLAY'); f:SetFont(FONT_MEDIUM,size,''); f:SetTextColor(col[1],col[2],col[3]); return f end
- local function icon(name) local t=pill:CreateTexture(nil,'OVERLAY'); t:SetSize(12,12); t:SetTexture(ICONS..name..'.tga'); return t end
+ local function icon(name) local t=pill:CreateTexture(nil,'OVERLAY'); t:SetSize(12,12); t:SetTexture(MEDIA..'Icons\\'..name..'.tga'); return t end
  pill.lv=txt(11,C.text)
  pill.track=pill:CreateTexture(nil,'ARTWORK'); pill.track:SetColorTexture(1,1,1,.14); pill.track:SetSize(54,4)
  pill.fillT=pill:CreateTexture(nil,'ARTWORK',nil,1); pill.fillT:SetHeight(4); pill.fillT:SetPoint('LEFT',pill.track,'LEFT')
