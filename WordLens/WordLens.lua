@@ -1629,6 +1629,7 @@ local function paintButton(b)
  elseif b.mark then fill={b.mark[1]*.28+.06,b.mark[2]*.28+.06,b.mark[3]*.28+.06,1}
  elseif b.on then fill={C.accent[1]*.32+.06,C.accent[2]*.32+.06,C.accent[3]*.32+.07,1}
  elseif b.kind=='ghost' then fill=b.hover and {1,1,1,.12} or nil
+ elseif b.kind=='glass' then fill=b.hover and {1,1,1,.16} or {1,1,1,.07}
  elseif b.hover then fill=C.hover end
  if fill then b.fill:color(fill[1],fill[2],fill[3],fill[4]) else b.fill:color(0,0,0,0) end
  b.edge:color(0,0,0,0)
@@ -2623,13 +2624,13 @@ mini.hero=mini:CreateTexture(nil,'BACKGROUND',nil,-6); mini.hero:SetTexture(MEDI
 mini.hero:SetTexCoord(0,1,0,(86*512/MW)/256)  -- full width: the picture's own rounded corners fit the window
 mini.hero:SetPoint('TOPLEFT',0,0); mini.hero:SetPoint('TOPRIGHT',0,0); mini.hero:SetHeight(86)
 mini.fade=mini:CreateTexture(nil,'BACKGROUND',nil,-5); mini.fade:SetTexture(MEDIA..'Fade.tga')
-mini.fade:SetPoint('BOTTOMLEFT',mini.hero,'BOTTOMLEFT',0,0); mini.fade:SetPoint('BOTTOMRIGHT',mini.hero,'BOTTOMRIGHT',0,0); mini.fade:SetHeight(40)
+mini.fade:SetPoint('BOTTOMLEFT',mini.hero,'BOTTOMLEFT',0,0); mini.fade:SetPoint('BOTTOMRIGHT',mini.hero,'BOTTOMRIGHT',0,0); mini.fade:SetHeight(54)
 mini.fade:SetVertexColor(C.panel[1],C.panel[2],C.panel[3],1)
 mini.mode=nil
 -- how to go over the words: a small menu on the mode's name
 local MODES={{'cards','Карты','cards','Помнишь перевод?'},{'test','Выбор','choice','Один из четырёх'},
  {'type','Впиши','type','Напиши перевод'},{'dict','Словарь','book','Просто листай'}}
-local modeB=button(mini,8,9,100,22,'',function() L.miniMenu() end); modeB.label:SetFont(FONT_MEDIUM,11,''); modeB.leftAlign=true; modeB.label:SetWidth(56)
+local modeB=button(mini,8,9,100,22,'',function() L.miniMenu() end); modeB.kind='glass'; modeB.label:SetFont(FONT_MEDIUM,11,''); modeB.leftAlign=true; modeB.label:SetWidth(56)
 modeB.chev=modeB:CreateTexture(nil,'OVERLAY'); modeB.chev:SetSize(9,9); modeB.chev:SetPoint('RIGHT',-7,0); modeB.chev:SetTexture(MEDIA..'Icons\\down.tga')
 modeB.tip='Как повторять'
 local menu=CreateFrame('Frame',nil,mini); menu:SetFrameStrata('DIALOG'); menu:SetSize(176,4+#MODES*26+4); menu:SetPoint('TOPLEFT',modeB,'BOTTOMLEFT',0,-4)
@@ -2653,7 +2654,7 @@ function L.miniMenu()
 end
 mini:HookScript('OnHide',function() menu:Hide() end)
 local miniDir=button(mini,114,10,58,20,'',function() practice.reverse=not practice.reverse; mini.shown=false; mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end end)
-miniDir.tip='Направление перевода'; miniDir.label:SetFont(FONT_MEDIUM,10,'')
+miniDir.tip='Направление перевода'; miniDir.label:SetFont(FONT_MEDIUM,10,''); miniDir.kind='glass'
 local miniOpen=button(mini,MW-54,9,22,22,'',function() open(2) end); iconize(miniOpen,'expand',true); miniOpen.tip='Открыть большое окно'; miniOpen.kind='ghost'
 local miniClose=button(mini,MW-30,9,22,22,'',function() L.toggleMini(false) end); iconize(miniClose,'close',true); miniClose.tip='Убрать мини-окно'; miniClose.kind='ghost'
 mini.word=fontString(mini,17,C.text,'CENTER',true); mini.word:SetPoint('TOPLEFT',30,-38); mini.word:SetPoint('TOPRIGHT',-30,-38); mini.word:SetWordWrap(false)
@@ -2676,8 +2677,8 @@ for i,o in ipairs({{0,0},{-1.6,0},{1.6,0},{0,1.3},{0,-1.3},{-1,1},{1,-1}}) do
  local fs=fontString(rv,13,C.accentText,'LEFT'); fs:SetPoint('LEFT',26+o[1],o[2]); rv.smear[i]=fs
 end
 rv:SetScript('OnClick',function() mini.shown=true; L.refreshMini() end)
-rv:SetScript('OnEnter',function(f) f.hover=true; L.paintReveal() end)
-rv:SetScript('OnLeave',function(f) f.hover=false; L.paintReveal() end)
+rv:SetScript('OnEnter',function(f) f.hover=true; L.paintReveal(); GameTooltip:SetOwner(f,'ANCHOR_TOP'); GameTooltip:SetText('Посмотреть перевод',1,1,1); GameTooltip:Show() end)
+rv:SetScript('OnLeave',function(f) f.hover=false; L.paintReveal(); GameTooltip:Hide() end)
 function L.paintReveal()
  rv.fill:color(1,1,1,rv.hover and .11 or .06)
  local c=rv.hover and C.text or C.faint; rv.icon:SetVertexColor(c[1],c[2],c[3])
@@ -2705,9 +2706,9 @@ for k=1,4 do
 end
 -- typing: a rounded field with a round check button inside
 local mi=CreateFrame('EditBox',nil,mini); mi:SetAutoFocus(false); mi:SetPoint('TOPLEFT',14,-BY); mi:SetSize(MW-28,BH+2)
-mi:SetFont(FONT,14,''); mi:SetTextInsets(14,38,0,0); mi:SetTextColor(C.text[1],C.text[2],C.text[3]); own[mi]=true
+mi:SetFont(FONT,14,''); mi:SetTextInsets(18,40,0,0); mi:SetTextColor(C.text[1],C.text[2],C.text[3]); own[mi]=true
 mi.pill=nineSlice(mi,'FillSmall.tga',32,8,0,'BACKGROUND',-6); mi.ring=nineSlice(mi,'LineSmall.tga',32,8,0,'BORDER',-6)
-mi.hint=fontString(mi,12,C.faint); mi.hint:SetPoint('LEFT',14,0); mi.hint:SetText('Впиши перевод')
+mi.hint=fontString(mi,12,C.faint); mi.hint:SetPoint('LEFT',18,0); mi.hint:SetText('Впиши перевод')
 mi.go=button(mi,0,0,24,24,'',function() L.miniType(mi:GetText()) end); mi.go:ClearAllPoints(); mi.go:SetPoint('RIGHT',-3,0)
 mi.go:SetFrameLevel(mi:GetFrameLevel()+2); mi.go.tip='Проверить (Enter)'
 function L.paintMiniInput()
@@ -2860,11 +2861,11 @@ function L.refreshMini()
  elseif m=='type' then
   if not mini.tq or mini.tq.id~=mini.cursor then mini.tq={id=mini.cursor,right=ans} end
   local q=mini.tq
-  mini.hint:SetTextColor(C.sub[1],C.sub[2],C.sub[3])
   if q.answered then
    local c=q.ok and C.good or C.bad
-   mini.hint:SetTextColor(c[1],c[2],c[3]); mini.hint:SetText(q.ok and 'Верно' or ('Правильно: '..ans))
-  else mini.hint:SetText('Как это по-'..(({'английски','русски','французски'})[to] or '')..'?') end
+   mini.hint:SetTextColor(c[1],c[2],c[3])
+   mini.hint:SetText(q.ok and 'Верно' or ('Правильно: '..ans))
+  end -- before the answer: nothing under the word, the field says what to do
   mi:Show(); L.paintMiniInput()
   finish(BY+BH+2,p,q.answered~=nil)
  else
