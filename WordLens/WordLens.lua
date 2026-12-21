@@ -1773,6 +1773,8 @@ local function grade(i,ok)
  w.ivl,w.ease=ivl,ease
  -- the level (1-5) follows the interval: dots, achievements and the list use it
  w.box=(ivl<1 and 1) or (ivl<3 and 2) or (ivl<7 and 3) or (ivl<21 and 4) or 5
+ -- first time at level 5: the word is learned (a bonus and a toast)
+ if w.box>=5 and not w.learned then w.learned=true; if L.wordLearned then L.wordLearned(w) end end
  w.due=time()+(ivl<1 and 600 or ivl*DAY)
  if ok then w.right=(w.right or 0)+1 else w.wrong=(w.wrong or 0)+1 end
  -- today's count and the streak of days in a row with practice
@@ -2486,7 +2488,7 @@ local function burst(anchor,ok)
   f=CreateFrame('Frame',nil,fx); f:SetSize(64,64)
   f.ring=f:CreateTexture(nil,'ARTWORK'); f.ring:SetAllPoints(f); f.ring:SetTexture(MEDIA..'Ring.tga')
   f.glyph=f:CreateTexture(nil,'OVERLAY'); f.glyph:SetSize(28,28); f.glyph:SetPoint('CENTER')
-  f.plus=fontString(f,16,C.good,'CENTER',true); f.plus:SetPoint('BOTTOM',f,'TOP',0,-6)
+  f.plus=fontString(f,13,C.good,'CENTER',true); f.plus:SetWidth(120); f.plus:SetPoint('BOTTOM',f,'TOP',0,-6)
   f.anim=f:CreateAnimationGroup()
   local grow=f.anim:CreateAnimation('Scale'); grow:SetDuration(.45); grow:SetSmoothing('OUT')
   if grow.SetScaleFrom then grow:SetScaleFrom(.6,.6); grow:SetScaleTo(1.25,1.25) else grow:SetScale(1.6,1.6) end
@@ -2496,7 +2498,7 @@ local function burst(anchor,ok)
  end
  f.ring:SetVertexColor(c[1],c[2],c[3],.9)
  f.glyph:SetTexture(ICONS..(ok and 'yes' or 'no')..'.tga'); f.glyph:SetVertexColor(c[1],c[2],c[3],1)
- f.plus:SetText(ok and (practice.combo and practice.combo>1 and ('x'..practice.combo) or '+1') or '')
+ f.plus:SetText(ok and ('+'..(practice.lastXP or 10)..' XP'..((practice.combo or 0)>1 and ('  x'..practice.combo) or '')) or '')
  f:ClearAllPoints(); f:SetPoint('CENTER',anchor,'CENTER',0,0); f:SetAlpha(1); f:Show()
  f.anim:Stop(); f.anim:Play()
 end
@@ -2558,8 +2560,34 @@ local function checkAchievements()
 end
 L.checkAchievements=checkAchievements
 -- Every graded answer comes here (cards, choice, typing, gender, verbs, the mini window).
+-- XP: 10 for a right answer (+5 in a streak of 5), 2 for trying; level n needs 50*n*(n-1) in total
+function L.level(xp)
+ xp=xp or db.xp or 0
+ local n=1
+ while xp>=50*(n+1)*n do n=n+1 end
+ local from,to=50*n*(n-1),50*(n+1)*n
+ return n,xp-from,to-from
+end
+function L.addXP(n)
+ local before=L.level()
+ db.xp=(db.xp or 0)+n
+ local after=L.level()
+ if after>before then L.toast.show('Уровень '..after,'Так держать! До следующего: '..select(3,L.level())-select(2,L.level())..' XP','star') end
+end
+function L.learnedCount()
+ local n=0
+ for _,w in ipairs(db.words) do if (w.box or 1)>=5 then n=n+1 end end
+ return n
+end
+function L.wordLearned(w)
+ L.addXP(25)
+ local a=words(w)
+ L.toast.show('Слово выучено','«'..(a or '')..'» — уже на 5-м уровне. +25 XP','trophy')
+end
 function L.feedback(ok,anchor)
  practice.combo=ok and (practice.combo or 0)+1 or 0
+ practice.lastXP=ok and (10+((practice.combo or 0)>=5 and 5 or 0)) or 2
+ L.addXP(practice.lastXP)
  if practice.inFlight then practice.flightReviews=(practice.flightReviews or 0)+1 end
  -- a right answer gets the green burst; a miss only a soft shake, no cross
  if ok then burst(anchor or qWord,true) else shake(anchor or qWord) end
@@ -2704,8 +2732,17 @@ L.paintReveal(); rv:Hide()
 mini.bar=CreateFrame('Frame',nil,mini); mini.bar:SetPoint('TOPLEFT',14,-88); mini.bar:SetSize(MW-28-46,3)
 mini.bar.bg=mini.bar:CreateTexture(nil,'ARTWORK'); mini.bar.bg:SetAllPoints(); mini.bar.bg:SetColorTexture(1,1,1,.08)
 mini.bar.fg=mini.bar:CreateTexture(nil,'OVERLAY'); mini.bar.fg:SetPoint('TOPLEFT'); mini.bar.fg:SetHeight(3); mini.bar.fg:SetColorTexture(C.good[1],C.good[2],C.good[3],.9)
-mini.left=fontString(mini,10,C.faint,'RIGHT'); mini.left:SetPoint('LEFT',mini.bar,'RIGHT',6,0); mini.left:SetWidth(40)
-local BY=98
+mini.left=fontString(mini,10,C.faint,'RIGHT'); mini.left:SetPoint('LEFT',mini.bar,'RIGHT',6,0); mini.left:SetWidth(0); mini.left:Hide()
+-- one line of numbers: today towards the goal on the left; level, XP and learned words on the right
+mini.today=fontString(mini,10,C.sub,'LEFT'); mini.stats=fontString(mini,10,C.faint,'RIGHT')
+mini.bar.target=0
+mini.bar:SetScript('OnUpdate',function(b,el)
+ local w=b.fg:GetWidth() or 0
+ local t=b.target or 0
+ if math.abs(w-t)<.5 then if w~=t then b.fg:SetWidth(math.max(.01,t)) end return end
+ b.fg:SetWidth(math.max(.01,w+(t-w)*math.min(1,el*6)))
+end)
+local BY=104
 local BH=28
 local half=(MW-34)/2
 local miniNo=button(mini,14,BY,half,BH,'Не помню',function() L.miniGrade(false) end); iconize(miniNo,'no')
@@ -2721,11 +2758,13 @@ for k=1,4 do
 end
 -- typing: a rounded field with a round check button inside
 local mi=CreateFrame('EditBox',nil,mini); mi:SetAutoFocus(false); mi:SetPoint('TOPLEFT',14,-BY); mi:SetSize(MW-28,BH+2)
-mi:SetFont(FONT,14,''); mi:SetTextInsets(18,40,0,0); mi:SetTextColor(C.text[1],C.text[2],C.text[3]); own[mi]=true
+mi:SetFont(FONT,14,''); mi:SetTextInsets(18,104,0,0); mi:SetTextColor(C.text[1],C.text[2],C.text[3]); own[mi]=true
 mi.pill=nineSlice(mi,'Fill.tga',64,15,0,'BACKGROUND',-6); mi.ring=nineSlice(mi,'Line.tga',64,15,0,'BORDER',-6)
 mi.hint=fontString(mi,12,C.faint); mi.hint:SetPoint('LEFT',18,0); mi.hint:SetText('Впиши перевод')
 mi.go=button(mi,0,0,24,24,'',function() L.miniType(mi:GetText()) end); mi.go:ClearAllPoints(); mi.go:SetPoint('RIGHT',-3,0)
 mi.go:SetFrameLevel(mi:GetFrameLevel()+2); mi.go.tip='Проверить (Enter)'
+mi.skip=button(mi,0,0,62,22,'Не знаю',function() L.miniSkip() end); mi.skip:ClearAllPoints(); mi.skip:SetPoint('RIGHT',mi.go,'LEFT',-4,0)
+mi.skip:SetFrameLevel(mi:GetFrameLevel()+2); mi.skip.kind='ghost'; mi.skip.label:SetFont(FONT_MEDIUM,11,''); mi.skip.tip='Показать перевод и дальше'
 function L.paintMiniInput()
  local q=mini.tq
  local c,ring=C.accent,mi:HasFocus() and .85 or 0
@@ -2735,6 +2774,19 @@ function L.paintMiniInput()
  local t=mi:GetText(); mi.hint:SetShown((t==nil or t=='') and not mi:HasFocus() and not (q and q.answered))
  mi.go.kind=((t and t~='') or (q and q.answered)) and 'good' or nil
  iconize(mi.go,(q and q.answered) and 'next' or 'yes',true)
+ mi.skip:SetShown(not (q and q.answered))
+end
+function L.miniSkip()
+ local q=mini.tq
+ if not q or q.answered then return end
+ local p=db.words[q.id]
+ q.meanings=p and L.meanings(p) or {q.right}
+ q.answered=''; q.ok=false; q.skipped=true
+ grade(q.id,false)
+ L.refreshMini(); if book:IsShown() then refresh() end
+ C_Timer.After(2.6,function()
+  if mini.tq==q then mini.cursor=pickNext(q.id); mini.tq=nil; mi:SetText(''); L.refreshMini() end
+ end)
 end
 mi:SetScript('OnEditFocusGained',function() L.paintMiniInput() end)
 mi:SetScript('OnEditFocusLost',function() L.paintMiniInput() end)
@@ -2875,7 +2927,9 @@ function L.layoutMini(h0,exY)
  rv:ClearAllPoints(); rv:SetPoint('TOP',mini,'TOP',0,-(60+e1))
  local ww=mini.word:GetStringWidth()
  miniSpeak:ClearAllPoints(); miniSpeak:SetPoint('LEFT',mini,'TOP',(type(ww)=='number' and math.min(ww,W-80) or 0)/2+6,-(48+e1))
- mini.bar:ClearAllPoints(); mini.bar:SetPoint('TOPLEFT',14,-(88+e2)); mini.bar:SetWidth(W-28-46)
+ mini.today:ClearAllPoints(); mini.today:SetPoint('TOPLEFT',14,-(82+e2))
+ mini.stats:ClearAllPoints(); mini.stats:SetPoint('TOPRIGHT',-14,-(82+e2))
+ mini.bar:ClearAllPoints(); mini.bar:SetPoint('TOPLEFT',14,-(96+e2)); mini.bar:SetWidth(W-28)
  local half=(W-34)/2
  local function put(b,x,y,w,h) b:ClearAllPoints(); b:SetPoint('TOPLEFT',x,-(y+e2)); b:SetSize(w,h); L.paint(b) end
  put(miniNo,14,BY,half,BH); put(miniYes,20+half,BY,half,BH)
@@ -2912,8 +2966,12 @@ function L.refreshMini()
  hideAll()
  local n=#db.words
  local s=db.stats; local done=(s.day==today() and s.today) or 0; local due=dueCount()
- mini.bar.fg:SetWidth(math.max(.01,(mini.bar:GetWidth())*(done/math.max(1,done+due))))
- mini.left:SetText(due>0 and ('ещё '..due) or 'всё')
+ local goal=db.goal or 10
+ local total=goal>0 and goal or (done+due)
+ mini.bar.target=(mini.bar:GetWidth() or 0)*math.min(1,done/math.max(1,total))
+ local c=done>=total and total>0 and C.good or C.sub
+ mini.today:SetText('Сегодня '..done..' / '..total); mini.today:SetTextColor(c[1],c[2],c[3])
+ mini.stats:SetText('ур. '..L.level()..'  ·  '..(db.xp or 0)..' XP  ·  изучено '..L.learnedCount())
  if n==0 then
   miniDir:Hide(); miniSpeak:Hide(); L.layoutMini(100)
   mini.word:SetText('Пока нет слов'); mini.hint:SetText('Зажми '..keyNames[db.key]..' над словом и нажми S'); mini.ex:Hide()
@@ -3968,7 +4026,8 @@ function L.headerLine(from,to)
  local key=keyNames[db.key]..(db.toggleKey and ' (переключение)' or ' + наведение')
  local g=goal>0 and ((done>=goal and '|cff66d68f' or '')..'сегодня '..done..' из '..goal..(done>=goal and '|r' or '')) or ('сегодня '..done)
  local st=(db.stats.streak or 0)>1 and ('   серия '..db.stats.streak..' дн.') or ''
- return from..' → '..to..'   '..key..'   '..g..st
+ local lv=L.level()
+ return from..' → '..to..'   '..g..st..'   изучено '..L.learnedCount()..' из '..#db.words..'   ур. '..lv..' · '..(db.xp or 0)..' XP'
 end
 function L.goalCheck()
  local done,goal=L.goalProgress()

@@ -18,7 +18,7 @@
 
 ## Установка
 
-[Скачать WordLens 0.9.3](https://github.com/Simplepres/WordLens/archive/refs/heads/main.zip) (архив ветки main), из него скопировать папку `WordLens` в `World of Warcraft/_forever_/Interface/AddOns` и **полностью перезапустить игру**: новые файлы `/reload` не загружает. Раздел [Releases](https://github.com/Simplepres/WordLens/releases) пока содержит только старую 0.2.0.
+[Скачать WordLens 0.10.0](https://github.com/Simplepres/WordLens/archive/refs/heads/main.zip) (архив ветки main), из него скопировать папку `WordLens` в `World of Warcraft/_forever_/Interface/AddOns` и **полностью перезапустить игру**: новые файлы `/reload` не загружает. Раздел [Releases](https://github.com/Simplepres/WordLens/releases) пока содержит только старую 0.2.0.
 
 ## English
 
@@ -35,7 +35,7 @@ Hold Alt and point at any text in WoW Forever: the word is highlighted and a car
 - `python3 tests/test_lookup.py`: переводы, формы слов, транскрипции, французский, глаголы, вкладки книги.
 - `python3 tests/test_english.py`: английское ядро, сокращения, фразовые глаголы, упакованные данные (29).
 - `python3 tests/test_extras.py`: иконки, баннер, анимации, достижения, мини-окно, полёты, снег, переключатели, точки прогресса (116).
-- `python3 tests/test_learning.py`: интервалы, «Пропуск», слова задания, цель на день, поиск и фильтры словаря, озвучка, примеры, мини-ввод, размер мини-окна, значения слова (38).
+- `python3 tests/test_learning.py`: интервалы, «Пропуск», слова задания, цель на день, поиск и фильтры словаря, озвучка, примеры, мини-ввод, размер мини-окна, значения слова, опыт и уровни (43).
 - `python3 tests/test_hover.py`: наведение на слова в переносимом тексте (двойные пробелы после точки) и зелёные метки сохранённых слов (13).
 - `python3 tests/check_glyphs.py`: все символы, которые может показать аддон, есть в шрифте.
 

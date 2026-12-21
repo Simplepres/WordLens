@@ -198,6 +198,21 @@ def main():
     check(L.typedMatches(ms[0].lower(), lua.table(*ms)) is True, f'the main translation still counts ({ms[0]})')
     check(L.typedMatches('Припасы', lua.table('припас')) is True, 'a different ending of a longer word counts (припасы = припас)')
     check(L.typedMatches('кот', lua.table('кит')) is False, 'a different short word does not count')
+    # XP and levels: 10 for right, 2 for trying; level 2 at 100 XP; a learned word gives 25
+    db.xp = 0
+    L.feedback(True); L.feedback(False)
+    check(db.xp == 12, f'XP: right +10, miss +2 ({db.xp})')
+    lv = L.level(100)
+    check(lv[0] == 2 if isinstance(lv, tuple) else lv == 2, 'level 2 at 100 XP')
+    w = db.words[1]; w.learned = None; w.ivl = 21; w.ease = 2.5; xp0 = db.xp
+    L.grade(1, True)
+    check(w.learned is True and db.xp == xp0 + 25 and 'Слово выучено' in toasted(), 'a word reaching level 5: learned, +25 XP, a toast')
+    check(L.learnedCount() >= 1, f'learned words counted ({L.learnedCount()})')
+    # "Не знаю" in the mini typing: shows the answer, counts as a miss, no XP
+    mini.mode = 'type'; mini.tq = None; mini.cursor = 1; db.miniW = None; db.miniH = None
+    L.refreshMini(); q = mini.tq; xp0 = db.xp
+    L.miniSkip()
+    check(q.skipped is True and q.ok is False and db.words[1].box == 1 and db.xp == xp0, '"Не знаю": a miss, the answer shown, no XP')
     print(f'{passed} learning checks passed')
 
 
