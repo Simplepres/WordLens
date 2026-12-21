@@ -180,6 +180,15 @@ def main():
     mini.tq = None; mini.cursor = 1; L.refreshMini(); q = mini.tq
     L.miniType('совсем не то')
     check(q.ok is False and db.words[1].box == 1, 'mini typing: a wrong answer is graded as a miss')
+    # the corner: width and height of the window, not a zoom; the buttons follow the width
+    mini.SetSize = lua.eval('function(f, w, h) f._w, f._h = w, h end')
+    mini.mode = 'cards'; mini.shown = False
+    db.miniW = 420; db.miniH = 260
+    L.refreshMini()
+    check(mini._w == 420 and mini._h == 260, f'mini: resized to 420 x 260 ({mini._w} x {mini._h})')
+    db.miniW = 300; db.miniH = 40
+    L.refreshMini()
+    check(mini._w == 300 and mini._h > 40, 'mini: never shorter than its content')
     print(f'{passed} learning checks passed')
 
 
