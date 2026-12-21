@@ -77,6 +77,22 @@ def main():
     L.answer(q.right)
     check(q.ok is True, 'cloze: the right pick counts')
 
+    # usage: the sentence you met the word in, with its translation; else a game example
+    sent = 'That item is not a valid target.'
+    rows_all = rows
+    has = [r for r in rows_all if r.split('\t')[0] == sent]
+    p = lua.table(row=find('target'), **{'from': 1, 'to': 2, 'context': sent})
+    src, tr, own = L.usage(p)
+    if has:
+        check(own is True and 'target' in src and '|cff' in src, f'usage: your own sentence, word highlighted ({src!r})')
+        check(tr and has[0].split('\t')[1][:10] in tr.replace('|cffd9d4ff', '').replace('|r', ''), f'usage: with its translation ({tr!r})')
+    p2 = lua.table(row=find('target'), **{'from': 1, 'to': 2})
+    src2, tr2, own2 = L.usage(p2)
+    check(src2 and tr2 and not own2 and len(src2) <= 140, f'usage: a short game example otherwise ({src2!r} / {tr2!r})')
+    check('|cff' in src2, 'usage: the word is highlighted in the example')
+    check(len(src2.split()) >= 4, 'usage: a real sentence, not a label')
+    check('|cffd9d4ff' in tr, 'usage: the inflected translation is highlighted too (цель -> цели)')
+
     # quest words: three words worth learning, not saved ones, not the most basic
     text = ('Travel to the ancient ruins and recover the sacred relics. The relics are guarded by '
             'corrupted elementals. Bring the relics back to me, and beware the elementals of the ruins.')
