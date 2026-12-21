@@ -29,7 +29,7 @@ ICONS = {  # file name in the addon : Lucide icon
     'hide': 'eye-off', 'yes': 'check', 'no': 'x', 'close': 'x', 'pin': 'pin', 'unpin': 'pin-off',
     'plane': 'plane', 'trophy': 'trophy', 'sparkles': 'sparkles', 'flame': 'flame',
     'repeat': 'rotate-ccw', 'plus': 'plus', 'swap': 'arrow-left-right', 'lang': 'languages',
-    'star': 'star', 'search': 'search',
+    'star': 'star', 'search': 'search', 'expand': 'maximize-2',
 }
 VIOLET = (0.545, 0.486, 0.965)
 INDIGO = (0.33, 0.27, 0.80)
@@ -121,6 +121,12 @@ def snow():
     return out
 
 
+def fade(h=64):
+    # a vertical white gradient, clear at the top: tinted with the panel colour, it melts a picture into the window
+    a = np.linspace(0, 255, h).astype(np.uint8)[:, None].repeat(8, 1)
+    return Image.fromarray(np.dstack([np.full((h, 8, 3), 255, np.uint8), a]), 'RGBA')
+
+
 def main():
     src = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/tmp/fonts/lucide/package/icons')
     for name, lucide in ICONS.items():
@@ -131,6 +137,7 @@ def main():
     save_tga(logo(64), MEDIA / 'Logo.tga')
     save_tga(logo(64, rim=True), MEDIA / 'LogoRound.tga')
     save_tga(ring(), MEDIA / 'Ring.tga')
+    save_tga(fade(), MEDIA / 'Fade.tga')
     flake, crystal = snow()
     save_tga(flake, MEDIA / 'Snow.tga'); save_tga(crystal, MEDIA / 'SnowCrystal.tga')
     print('icons written:', len(ICONS) + 3)

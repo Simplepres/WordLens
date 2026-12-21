@@ -3,9 +3,9 @@
 
     python3 tools/make_hero.py                 # draw the built-in dusk valley
     python3 tools/make_hero.py picture.png     # or use your own picture (cropped to fit)
-    python3 tools/make_hero.py picture.png 0.3 # ... cropping 30% from the top instead of the centre
+    python3 tools/make_hero.py picture.png 0.3 # ... the crop 30% of the way down instead of the centre
 
-The picture is cropped to 4:1, sized to 512x128, its top corners rounded like the book
+The picture is cropped to 3:1, sized to 512x171 (in a 512x256 texture), its top corners rounded like the book
 and its lower part faded into the book's colour. After a new file: restart WoW fully.
 """
 from pathlib import Path
@@ -18,7 +18,8 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent / 'WordLens'  # the addon folder
-W, H = 512, 128
+W, H = 512, 171   # the picture: 3:1, the book's width
+TEX_H = 256       # the texture is a power of two; the rest below the picture is transparent
 RADIUS = 16  # the book's corner
 
 
@@ -103,8 +104,9 @@ def scene(seed=7):
 
 def from_picture(path, top=None):
     im = Image.open(path).convert('RGB')
+    im.thumbnail((2048, 2048))  # big photos: shrink first, the banner is only 512 wide
     w, h = im.size
-    ch = min(h, round(w / 4)); cw = round(ch * 4)
+    ch = min(h, round(w / 3)); cw = round(ch * 3)
     x0 = (w - cw) // 2
     y0 = round((h - ch) * (top if top is not None else .5))
     return im.crop((x0, y0, x0 + cw, y0 + ch)).resize((W, H), Image.LANCZOS)
@@ -122,7 +124,9 @@ def finish(im):
         corner = (yy < RADIUS) & ((xx < RADIUS) if cx < W / 2 else (xx >= W - RADIUS))
         alpha = np.where(corner, alpha * np.clip(.5 - d, 0, 1), alpha)
     rgba = np.dstack([rgb, alpha * 255]).astype(np.uint8)
-    return Image.fromarray(rgba, 'RGBA')
+    tex = Image.new('RGBA', (W, TEX_H), (0, 0, 0, 0))
+    tex.paste(Image.fromarray(rgba, 'RGBA'), (0, 0))
+    return tex
 
 
 def main():

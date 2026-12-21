@@ -43,8 +43,9 @@ def main():
         im = Image.open(os.path.join(ROOT, 'Media', n + '.tga'))
         check(im.size == (64, 64), f'{n}.tga is 64x64')
     hero = Image.open(os.path.join(ROOT, 'Media', 'Hero.tga'))
-    check(hero.size == (512, 128) and hero.mode == 'RGBA', 'Hero.tga banner is 512x128 RGBA')
-    check(hero.getpixel((0, 0))[3] == 0 and hero.getpixel((256, 127))[3] == 0 and hero.getpixel((256, 5))[3] == 255,
+    check(hero.size == (512, 256) and hero.mode == 'RGBA', 'Hero.tga banner is a 512x256 RGBA texture')
+    check(hero.getpixel((0, 0))[3] == 0 and hero.getpixel((256, 170))[3] == 0 and hero.getpixel((256, 5))[3] == 255
+          and hero.getpixel((256, 200))[3] == 0,
           'banner: rounded top corners, fades out at the bottom')
     check(os.path.exists(os.path.join(ROOT, 'Media', 'Icons', 'Lucide-LICENSE.txt')), 'Lucide license shipped')
     toc = open(os.path.join(ROOT, 'WordLens.toc'), encoding='utf-8').read()
@@ -85,6 +86,19 @@ def main():
     check(db.words[1].box == min(5, box0 + 1), 'mini window: "Помню" raises the level')
     L.miniGrade(False)
     check(db.words[1].box == 1, 'mini window: "Не помню" resets the level')
+    # choice in the mini window: four answers, the right one among them, graded
+    L.save(lua.table(row=L.rows[2], **{'from': 1, 'to': 2}))
+    L.mini.IsShown = lua.eval('function() return true end')
+    L.mini.mode = 'test'; L.mini.q = None; L.mini.cursor = 1
+    L.refreshMini()
+    q = L.mini.q
+    opts = [q.options[k] for k in range(1, len(q.options) + 1)]
+    check(len(opts) == 4 and q.right in opts, 'mini choice: four answers, the right one among them')
+    box0 = db.words[q.id].box
+    L.miniChoose(q.right)
+    check(q.ok is True and db.words[q.id].box == min(5, box0 + 1), 'mini choice: a right pick raises the level')
+    L.mini.mode = 'dict'; L.refreshMini()
+    check(True, 'mini dictionary mode draws')
     L.toggleMini(False)
     check(db.miniOn is False, 'mini window: unpinned')
     L.mini.IsShown = lua.eval('function() return false end')  # the mock has no real visibility
@@ -113,6 +127,27 @@ def main():
     for f, h in watcher:
         h(f, 'PLAYER_ENTERING_WORLD')
     check(L.flight._shown is False, 'flight: prompt can be turned off (db.flightPrompt=false)')
+    # switches and buttons: no outlines, "Помню" green, the thumb follows the chosen segment
+    lua.execute('''
+      _painted = {}
+      function _probe(b) local f, e = {}, {}
+        b.fill = {color = function(_, r, g, bl, a) f[1], f[2], f[3], f[4] = r, g, bl, a end}
+        b.edge = {color = function(_, r, g, bl, a) e[1], e[2], e[3], e[4] = r, g, bl, a end}
+        return f, e end''')
+    seg = lua.eval('{}')
+    for name, setup in (('yes', 'kind'), ('seg', 'seg'), ('plain', None)):
+        b = lua.eval('function() return {label = CreateFrame()} end')()  # a plain table: the mock's frames answer every field
+        if setup == 'kind':
+            b.kind = 'good'
+        if setup == 'seg':
+            b.seg = seg; b.on = True
+        f, e = lua.globals()._probe(b)
+        L.paint(b)
+        check(e[4] == 0, f'button ({name}): no outline')
+        if setup == 'kind':
+            check(f[2] > f[1] and f[2] > f[3] and f[4] == 1, '"Помню" is filled green')
+        if setup == 'seg':
+            check(f[4] == 0 and lua.eval('function(a, b) return a == b end')(seg.target, b), 'switch segment: no fill, the thumb goes to the chosen one')
     # winter: snow in season, a greeting once per winter, /wl snow toggles it
     lua.execute("date = function(f, t) local m = {['%m'] = '12', ['%d'] = '24', ['%Y'] = '2026'} return m[f] or os.date(f, t) end")
     db.snow = None; db.greeted = None

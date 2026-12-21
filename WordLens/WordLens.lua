@@ -1617,11 +1617,20 @@ local function control(f)
 end
 local buttons={}
 local function paintButton(b)
- local fill,line=C.raised,C.line
- if b.on then fill={C.accent[1]*.32+.06,C.accent[2]*.32+.06,C.accent[3]*.32+.07,1}; line={C.accent[1],C.accent[2],C.accent[3],.75}
- elseif b.hover then fill=C.hover; line={1,1,1,.16} end
- b.fill:color(fill[1],fill[2],fill[3],fill[4]); b.edge:color(line[1],line[2],line[3],line[4])
+ -- no outlines: the fill alone shows a control; a switch segment has no fill of its own
+ local fill=C.raised
  local c=b.mark or (b.on and C.accentText) or C.text
+ if b.seg then
+  fill=nil; c=b.mark or ((b.on or b.hover) and C.text) or C.sub
+  if b.on then b.seg.target=b end
+ elseif b.kind=='good' then
+  local g=C.good; local k=b.hover and .62 or .5
+  fill={g[1]*k,g[2]*k,g[3]*k,1}; c={.93,1,.95}
+ elseif b.mark then fill={b.mark[1]*.28+.06,b.mark[2]*.28+.06,b.mark[3]*.28+.06,1}
+ elseif b.on then fill={C.accent[1]*.32+.06,C.accent[2]*.32+.06,C.accent[3]*.32+.07,1}
+ elseif b.hover then fill=C.hover end
+ if fill then b.fill:color(fill[1],fill[2],fill[3],fill[4]) else b.fill:color(0,0,0,0) end
+ b.edge:color(0,0,0,0)
  b.label:SetTextColor(c[1],c[2],c[3])
  local ic=b.icon
  if ic then
@@ -1630,7 +1639,7 @@ local function paintButton(b)
   if b.iconOnly or text=='' then ic:SetPoint('CENTER')
   else
    -- icon + label as one centred group
-   local w=math.min(b.label:GetStringWidth(),b:GetWidth()-46)
+   local w=math.min(b.label:GetStringWidth(),b:GetWidth()-34)
    b.label:ClearAllPoints(); b.label:SetPoint('LEFT',b,'CENTER',-w/2+11,0); b.label:SetWidth(w+2)
    ic:SetPoint('RIGHT',b.label,'LEFT',-6,0)
   end
@@ -1650,6 +1659,7 @@ local function button(f,x,y,w,h,title,fn)
  return b
 end
 local function setOn(b,on) b.on=on and true or false; paintButton(b) end
+L.paint=paintButton
 
 -- Highlight: a rounded violet lens over exactly the text being translated, drawn above
 -- the game's tooltips (their opaque background hid it before).
@@ -1772,7 +1782,8 @@ _G.WordLensBook=book; tinsert(UISpecialFrames,'WordLensBook')
 own[book]=true
 -- the banner: painted art fading into the panel (tools/make_hero.py makes it, also from your own picture)
 book.hero=book:CreateTexture(nil,'BACKGROUND',nil,-5)
-book.hero:SetTexture(MEDIA..'Hero.tga'); book.hero:SetPoint('TOPLEFT',0,0); book.hero:SetPoint('TOPRIGHT',0,0); book.hero:SetHeight(W/4)
+book.hero:SetTexture(MEDIA..'Hero.tga'); book.hero:SetTexCoord(0,1,0,171/256)
+book.hero:SetPoint('TOPLEFT',0,0); book.hero:SetPoint('TOPRIGHT',0,0); book.hero:SetHeight(W/3)
 local heading=fontString(book,17,C.text,nil,true); heading:SetPoint('TOPLEFT',24,-20); heading:SetText('WordLens')
 heading:SetShadowColor(0,0,0,.8); heading:SetShadowOffset(1,-1)
 local sub=fontString(book,12,C.sub); sub:SetPoint('TOPLEFT',24,-42); sub:SetWidth(W-80)
@@ -1848,7 +1859,7 @@ local modeGender=button(practice,20+(modeW+6)*3,100,modeW,28,'Род (FR)',funct
 modeGender.tip='Французский: le или la, un или une'
 practice.modeVerbs=button(practice,20+(modeW+6)*4,100,modeW,28,'Глаголы',function() setMode('verbs') end)
 practice.modeVerbs.tip='Французские глаголы: спряжение (je, il, vous, ils)'
-local dirB=button(practice,20,136,W-40,26,'',function() practice.reverse=not practice.reverse; practice.question=nil; practice.shown=false; refresh() end)
+local dirB=button(practice,W-118,146,98,24,'',function() practice.reverse=not practice.reverse; practice.question=nil; practice.shown=false; refresh() end)
 dirB.tip='Направление: с изучаемого языка или на него'
 local qWord=fontString(practice,24,C.text,'CENTER',true); qWord:SetPoint('TOPLEFT',20,-176); qWord:SetWidth(W-40)
 practice.ipa=fontString(practice,13,C.accentText,'CENTER'); practice.ipa:SetFont(FONT_IPA,13,''); practice.ipa:SetPoint('TOPLEFT',20,-206); practice.ipa:SetWidth(W-40)
@@ -1883,11 +1894,11 @@ local function sides(p)
  if practice.reverse then a,t,from,to=t,a,to,from end
  return withArticle(a,from),withArticle(t,to),from,to,a,t
 end
-cardButtons.prev=button(practice,20,390,70,30,'<',function() practice.cursor=(practice.cursor-2)%#db.words+1; practice.shown=false; refresh() end)
-cardButtons.flip=button(practice,100,390,W-200,30,'',function() practice.shown=not practice.shown; refresh() end)
-cardButtons.next=button(practice,W-90,390,70,30,'>',function() practice.cursor=practice.cursor%#db.words+1; practice.shown=false; refresh() end)
-cardButtons.no=button(practice,20,430,(W-50)/2,32,'Не помню',function() grade(practice.cursor,false); L.feedback(false,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; refresh() end)
-cardButtons.yes=button(practice,30+(W-50)/2,430,(W-50)/2,32,'Помню',function() grade(practice.cursor,true); L.feedback(true,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; refresh() end)
+cardButtons.prev=button(practice,W/2-84,H-150,48,32,'<',function() practice.cursor=(practice.cursor-2)%#db.words+1; practice.shown=false; refresh() end)
+cardButtons.flip=button(practice,W/2-30,H-150,60,32,'',function() practice.shown=not practice.shown; refresh() end)
+cardButtons.next=button(practice,W/2+36,H-150,48,32,'>',function() practice.cursor=practice.cursor%#db.words+1; practice.shown=false; refresh() end)
+cardButtons.no=button(practice,20,H-104,(W-50)/2,40,'Не помню',function() grade(practice.cursor,false); L.feedback(false,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; refresh() end)
+cardButtons.yes=button(practice,30+(W-50)/2,H-104,(W-50)/2,40,'Помню',function() grade(practice.cursor,true); L.feedback(true,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; refresh() end)
 local function randomWord(lang,avoid)
  for _=1,60 do
   local v=split(L.rows[math.random(#L.rows)])
@@ -2163,10 +2174,40 @@ local function iconize(b,name,only)
 end
 L.iconize=iconize
 iconize(closeB,'close',true)
-for i,name in ipairs({'book','practice','dialogs','settings'}) do iconize(tabs[i],name) end
+for i,name in ipairs({'book','practice','dialogs'}) do iconize(tabs[i],name) end
 iconize(modeCards,'cards'); iconize(modeTest,'choice'); iconize(modeType,'type'); iconize(modeGender,'gender'); iconize(practice.modeVerbs,'lang')
 iconize(dirB,'swap'); iconize(cardButtons.prev,'prev',true); iconize(cardButtons.next,'next',true)
-iconize(cardButtons.flip,'show'); iconize(cardButtons.no,'no'); iconize(cardButtons.yes,'yes')
+iconize(cardButtons.flip,'show'); iconize(cardButtons.no,'no'); cardButtons.yes.kind='good'; iconize(cardButtons.yes,'yes')
+
+-- Switches: a dark track, a thumb that slides to the chosen segment
+local function segmented(parent,x,y,w,h,list)
+ local t=CreateFrame('Frame',nil,parent); t:SetPoint('TOPLEFT',x,-y); t:SetSize(w,h); control(t)
+ t.fill:color(.07,.067,.064,.88); t.edge:color(0,0,0,0)
+ local th=CreateFrame('Frame',nil,t); control(th); th:SetFrameLevel(t:GetFrameLevel()+1)
+ th.fill:color(C.accent[1]*.34+.07,C.accent[2]*.34+.07,C.accent[3]*.34+.08,1); th.edge:color(0,0,0,0)
+ local sw=(w-6)/#list
+ th:SetSize(sw,h-6); th:Hide()
+ for i,b in ipairs(list) do
+  b:SetParent(t); b:ClearAllPoints(); b:SetPoint('TOPLEFT',t,'TOPLEFT',3+(i-1)*sw,-3); b:SetSize(sw,h-6)
+  b:SetFrameLevel(t:GetFrameLevel()+2); b.seg=t; b.segIndex=i
+ end
+ t:SetScript('OnUpdate',function(s,el)
+  local b=s.target; if not b then return end
+  local tx=3+(b.segIndex-1)*sw
+  if not s.x or not th:IsShown() then s.x=tx else s.x=s.x+(tx-s.x)*math.min(1,el*16) end
+  if math.abs(s.x-tx)<.4 then s.x=tx end
+  th:ClearAllPoints(); th:SetPoint('TOPLEFT',s,'TOPLEFT',s.x,-3); th:Show()
+ end)
+ return t
+end
+L.segmented=segmented
+segmented(book,20,62,W-40,34,{tabs[1],tabs[2],tabs[3]})
+-- settings: a gear in the header instead of a fourth tab
+tabs[4]:ClearAllPoints(); tabs[4]:SetPoint('TOPLEFT',W-116,-16); tabs[4]:SetSize(28,28); tabs[4].tip='Настройки'; iconize(tabs[4],'settings',true)
+modeCards.label:SetText('Карты'); modeGender.label:SetText('Род'); practice.modeVerbs.label:SetText('Глаголы')
+modeCards.tip='Карточки: вспомни перевод'; modeTest.tip='Выбор из 4 вариантов'; modeType.tip='Впиши перевод'
+for _,b in ipairs({modeCards,modeTest,modeType,modeGender,practice.modeVerbs}) do b.label:SetFont(FONT_MEDIUM,12,'') end
+segmented(practice,20,104,W-40,32,{modeCards,modeTest,modeType,modeGender,practice.modeVerbs})
 iconize(prevPage,'prev',true); iconize(nextPage,'next',true)
 
 -- Celebrations: a burst on a right answer, a shake on a wrong one, toasts for achievements
@@ -2261,41 +2302,132 @@ function L.feedback(ok,anchor)
 end
 
 -- Mini practice: a small window that stays on screen while you walk or fly -----------
-local mini=panel(300,132); mini:SetFrameStrata('MEDIUM'); mini:EnableMouse(true); mini:SetMovable(true); mini:SetClampedToScreen(true)
+-- One job: go over your words. A switch picks how: cards (recall), choice (pick of 4),
+-- dictionary (just browse). Under the word, one line says what to do; a bar shows today.
+local MW=340
+local mini=panel(MW,156); mini:SetFrameStrata('MEDIUM'); mini:EnableMouse(true); mini:SetMovable(true); mini:SetClampedToScreen(true)
 mini:RegisterForDrag('LeftButton'); own[mini]=true
 mini:SetScript('OnDragStart',mini.StartMoving)
 mini:SetScript('OnDragStop',function(f) f:StopMovingOrSizing(); local p,_,rp,x,y=f:GetPoint(); db.miniPos={p,rp,x,y} end)
-mini.hero=mini:CreateTexture(nil,'BACKGROUND',nil,-5); mini.hero:SetTexture(MEDIA..'Hero.tga'); mini.hero:SetTexCoord(.42,1,0,.62)
-mini.hero:SetPoint('TOPLEFT',0,0); mini.hero:SetPoint('TOPRIGHT',0,0); mini.hero:SetHeight(300*.62*128/(.58*512))
-mini.word=fontString(mini,18,C.text,'CENTER',true); mini.word:SetPoint('TOPLEFT',14,-14); mini.word:SetPoint('TOPRIGHT',-40,-14); mini.word:SetWordWrap(false); mini.word:SetShadowColor(0,0,0,.8); mini.word:SetShadowOffset(1,-1)
-mini.info=fontString(mini,11,C.faint,'CENTER'); mini.info:SetPoint('TOPLEFT',14,-38); mini.info:SetPoint('TOPRIGHT',-14,-38)
-mini.answer=fontString(mini,15,C.accentText,'CENTER',true); mini.answer:SetPoint('TOPLEFT',14,-56); mini.answer:SetPoint('TOPRIGHT',-14,-56); mini.answer:SetWordWrap(false)
-local miniClose=button(mini,268,8,24,24,'',function() db.miniOn=false; mini:Hide() end); iconize(miniClose,'close',true); miniClose.tip='Убрать мини-окно'
-local miniFlip=button(mini,14,88,272,30,'Показать',function() mini.shown=true; L.refreshMini() end); iconize(miniFlip,'show')
-local miniNo=button(mini,14,88,132,30,'Не помню',function() L.miniGrade(false) end); iconize(miniNo,'no')
-local miniYes=button(mini,154,88,132,30,'Помню',function() L.miniGrade(true) end); iconize(miniYes,'yes')
-local miniBook=button(mini,8,8,24,24,'',function() open(2) end); iconize(miniBook,'book',true); miniBook.tip='Открыть словарь'
+mini.hero=mini:CreateTexture(nil,'BACKGROUND',nil,-6); mini.hero:SetTexture(MEDIA..'Hero.tga')
+mini.hero:SetTexCoord(0,1,0,(100*512/MW)/256)  -- full width: the picture's own rounded corners fit the window
+mini.hero:SetPoint('TOPLEFT',0,0); mini.hero:SetPoint('TOPRIGHT',0,0); mini.hero:SetHeight(100)
+mini.fade=mini:CreateTexture(nil,'BACKGROUND',nil,-5); mini.fade:SetTexture(MEDIA..'Fade.tga')
+mini.fade:SetPoint('BOTTOMLEFT',mini.hero,'BOTTOMLEFT',0,0); mini.fade:SetPoint('BOTTOMRIGHT',mini.hero,'BOTTOMRIGHT',0,0); mini.fade:SetHeight(46)
+mini.fade:SetVertexColor(C.panel[1],C.panel[2],C.panel[3],1)
+mini.mode=nil
+local miniModes={}
+local function setMiniMode(m) db.miniMode=m; mini.mode=m; mini.shown=false; mini.q=nil; L.refreshMini() end
+miniModes.cards=button(mini,0,0,10,10,'',function() setMiniMode('cards') end); iconize(miniModes.cards,'cards',true); miniModes.cards.tip='Карточки: вспомни перевод'
+miniModes.test=button(mini,0,0,10,10,'',function() setMiniMode('test') end); iconize(miniModes.test,'choice',true); miniModes.test.tip='Выбор: один из четырёх'
+miniModes.dict=button(mini,0,0,10,10,'',function() setMiniMode('dict') end); iconize(miniModes.dict,'book',true); miniModes.dict.tip='Словарь: просто листай'
+segmented(mini,10,10,120,30,{miniModes.cards,miniModes.test,miniModes.dict})
+local miniDir=button(mini,136,13,74,24,'',function() practice.reverse=not practice.reverse; mini.shown=false; mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end end)
+miniDir.tip='Направление перевода'; miniDir.label:SetFont(FONT_MEDIUM,11,'')
+local miniOpen=button(mini,MW-66,13,26,24,'',function() open(2) end); iconize(miniOpen,'expand',true); miniOpen.tip='Открыть большое окно'
+local miniClose=button(mini,MW-36,13,26,24,'',function() L.toggleMini(false) end); iconize(miniClose,'close',true); miniClose.tip='Убрать мини-окно'
+mini.word=fontString(mini,19,C.text,'CENTER',true); mini.word:SetPoint('TOPLEFT',14,-50); mini.word:SetPoint('TOPRIGHT',-14,-50); mini.word:SetWordWrap(false)
+mini.word:SetShadowColor(0,0,0,.85); mini.word:SetShadowOffset(1,-1)
+mini.hint=fontString(mini,13,C.sub,'CENTER'); mini.hint:SetPoint('TOPLEFT',14,-76); mini.hint:SetPoint('TOPRIGHT',-14,-76); mini.hint:SetWordWrap(false)
+mini.hint:SetShadowColor(0,0,0,.85); mini.hint:SetShadowOffset(1,-1)
+-- today's progress: done / (done + still due)
+mini.bar=CreateFrame('Frame',nil,mini); mini.bar:SetPoint('TOPLEFT',14,-100); mini.bar:SetSize(MW-28-54,4)
+mini.bar.bg=mini.bar:CreateTexture(nil,'ARTWORK'); mini.bar.bg:SetAllPoints(); mini.bar.bg:SetColorTexture(1,1,1,.08)
+mini.bar.fg=mini.bar:CreateTexture(nil,'OVERLAY'); mini.bar.fg:SetPoint('TOPLEFT'); mini.bar.fg:SetHeight(4); mini.bar.fg:SetColorTexture(C.good[1],C.good[2],C.good[3],.9)
+mini.left=fontString(mini,11,C.faint,'RIGHT'); mini.left:SetPoint('LEFT',mini.bar,'RIGHT',8,0); mini.left:SetWidth(46)
+local BY=112
+local miniFlip=button(mini,14,BY,MW-28,32,'Показать перевод',function() mini.shown=true; L.refreshMini() end); iconize(miniFlip,'show')
+local miniNo=button(mini,14,BY,(MW-34)/2,32,'Не помню',function() L.miniGrade(false) end); iconize(miniNo,'no')
+local miniYes=button(mini,20+(MW-34)/2,BY,(MW-34)/2,32,'Помню',function() L.miniGrade(true) end); miniYes.kind='good'; iconize(miniYes,'yes')
+local miniPrev=button(mini,14,BY,(MW-34)/2,32,'Назад',function() mini.cursor=(mini.cursor-2)%#db.words+1; L.refreshMini() end); iconize(miniPrev,'prev')
+local miniNext=button(mini,20+(MW-34)/2,BY,(MW-34)/2,32,'Дальше',function() mini.cursor=mini.cursor%#db.words+1; L.refreshMini() end); iconize(miniNext,'next')
+local miniOpts={}
+for k=1,4 do
+ local col,row=(k-1)%2,math.floor((k-1)/2)
+ miniOpts[k]=button(mini,14+col*((MW-34)/2+6),BY+row*38,(MW-34)/2,32,'',function(self) L.miniChoose(self.value) end)
+end
 mini.cursor=nil; mini.shown=false
+local function hideAll() for _,b in ipairs({miniFlip,miniNo,miniYes,miniPrev,miniNext,miniOpts[1],miniOpts[2],miniOpts[3],miniOpts[4]}) do b:Hide() end end
+-- four answers: the right one and three from your other words (or the lexicon)
+local function makeChoice(i)
+ local _,ans,_,to=sides(db.words[i])
+ local opts,seen={ans},{[fold(ans)]=true}
+ local order={}
+ for j=1,#db.words do if j~=i then order[#order+1]=j end end
+ for k=#order,2,-1 do local j=math.random(k); order[k],order[j]=order[j],order[k] end
+ for _,j in ipairs(order) do
+  if #opts>=4 then break end
+  local _,o=sides(db.words[j])
+  if o and not seen[fold(o)] then seen[fold(o)]=true; opts[#opts+1]=o end
+ end
+ for _=1,8 do
+  if #opts>=4 then break end
+  local o=randomWord(to,seen); if o then seen[fold(o)]=true; opts[#opts+1]=withArticle(o,to) end
+ end
+ for k=#opts,2,-1 do local j=math.random(k); opts[k],opts[j]=opts[j],opts[k] end
+ return {id=i,right=ans,options=opts}
+end
 function L.refreshMini()
  if not mini:IsShown() then return end
+ mini.mode=mini.mode or db.miniMode or 'cards'
+ for m,b in pairs(miniModes) do setOn(b,m==mini.mode) end
+ hideAll()
  local n=#db.words
+ local s=db.stats; local done=(s.day==today() and s.today) or 0; local due=dueCount()
+ mini.bar.fg:SetWidth(math.max(.01,(mini.bar:GetWidth())*(done/math.max(1,done+due))))
+ mini.left:SetText(due>0 and ('ещё '..due) or 'всё')
  if n==0 then
-  mini.word:SetText('Словарь пуст'); mini.info:SetText('Зажми '..keyNames[db.key]..' над словом и нажми S'); mini.answer:SetText('')
-  miniFlip:Hide(); miniNo:Hide(); miniYes:Hide(); return
+  miniDir:Hide(); mini:SetHeight(112)
+  mini.word:SetText('Пока нет слов'); mini.hint:SetText('Зажми '..keyNames[db.key]..' над словом и нажми S')
+  return
  end
- if not mini.cursor or not db.words[mini.cursor] then mini.cursor=pickNext() or 1; mini.shown=false end
+ if not mini.cursor or not db.words[mini.cursor] then mini.cursor=pickNext() or 1; mini.shown=false; mini.q=nil end
  local p=db.words[mini.cursor]
- local ask,ans,from,to,a,t=sides(p)
- mini.word:SetText(withArticle(a and (practice.reverse and t or a) or ask, practice.reverse and to or from, true) or ask)
- mini.info:SetText(string.format('уровень %d из 5 · к повторению %d · подряд %d',p.box or 1,dueCount(),practice.combo or 0))
- mini.answer:SetText(mini.shown and withArticle(practice.reverse and a or t, practice.reverse and from or to, true) or '')
- miniFlip:SetShown(not mini.shown); miniNo:SetShown(mini.shown); miniYes:SetShown(mini.shown)
+ local ask,ans,from,to=sides(p)
+ local langs={'EN','RU','FR'}
+ miniDir:Show(); miniDir.label:SetText((langs[from] or '?')..' → '..(langs[to] or '?')); L.paint(miniDir)
+ mini.word:SetText(ask)
+ local m=mini.mode
+ if m=='dict' then
+  mini.hint:SetTextColor(C.accentText[1],C.accentText[2],C.accentText[3]); mini.hint:SetText(ans)
+  miniPrev:Show(); miniNext:Show(); mini:SetHeight(BY+44)
+ elseif m=='test' then
+  if not mini.q or mini.q.id~=mini.cursor then mini.q=makeChoice(mini.cursor) end
+  local q=mini.q
+  mini.hint:SetTextColor(C.sub[1],C.sub[2],C.sub[3]); mini.hint:SetText(q.answered and (q.ok and 'Верно' or ('Правильно: '..q.right)) or 'Выбери перевод')
+  for k=1,4 do
+   local b,o=miniOpts[k],q.options[k]
+   if o then
+    b.value=o; b.label:SetText(o); b:Show()
+    b.mark=q.answered and ((o==q.right and C.good) or (o==q.answered and C.bad)) or nil
+    b:Enable(); if q.answered then b:Disable() end
+    L.paint(b)
+   end
+  end
+  mini:SetHeight(BY+(#q.options>2 and 82 or 44))
+ else
+  mini.hint:SetTextColor(C.accentText[1],C.accentText[2],C.accentText[3])
+  mini.hint:SetText(mini.shown and ans or '')
+  if not mini.shown then mini.hint:SetTextColor(C.sub[1],C.sub[2],C.sub[3]); mini.hint:SetText('Вспомни перевод') end
+  miniFlip:SetShown(not mini.shown); miniNo:SetShown(mini.shown); miniYes:SetShown(mini.shown)
+  mini:SetHeight(BY+44)
+ end
 end
 function L.miniGrade(ok)
  if not mini.cursor then return end
  grade(mini.cursor,ok); L.feedback(ok,mini.word)
- mini.cursor=pickNext(mini.cursor); mini.shown=false
+ mini.cursor=pickNext(mini.cursor); mini.shown=false; mini.q=nil
  L.refreshMini(); if book:IsShown() then refresh() end
+end
+-- choice: answer, show right and wrong, then the next word by itself
+function L.miniChoose(value)
+ local q=mini.q; if not q or q.answered then return end
+ q.answered=value; q.ok=value==q.right
+ grade(q.id,q.ok); L.feedback(q.ok,mini.word)
+ L.refreshMini()
+ C_Timer.After(q.ok and .9 or 1.8,function()
+  if mini.q==q then mini.cursor=pickNext(q.id); mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end end
+ end)
 end
 function L.toggleMini(on)
  if on==nil then on=not mini:IsShown() end
@@ -2354,7 +2486,7 @@ local function field(host,count)
   local crystal=i%5==0
   local t=host:CreateTexture(nil,'BACKGROUND',nil,-4)
   t:SetTexture(MEDIA..(crystal and 'SnowCrystal.tga' or 'Snow.tga'))
-  local s=crystal and math.random(9,13) or math.random(3,7)
+  local s=crystal and math.random(6,9) or math.random(2,4)
   t:SetSize(s,s); t:SetBlendMode('ADD')
   fl[i]={tex=t,x=math.random()*host:GetWidth(),y=math.random()*host:GetHeight(),
    v=(crystal and 14 or 10)+math.random()*22,sway=4+math.random()*10,ph=math.random()*6.28,
@@ -2457,7 +2589,7 @@ refresh=function()
  stats:SetText(string.format('Сегодня: %d повторений · серия: %d дн. · к повторению: %d',s.day==today() and s.today or 0,s.streak or 0,due))
  if n>0 then
   local p=db.words[math.max(1,math.min(practice.cursor,n))]
-  dirB.label:SetText(practice.reverse and (langs[p.to]..' → '..langs[p.from]..'  (обратно)') or (langs[p.from]..' → '..langs[p.to]))
+  dirB.label:SetText(practice.reverse and (langs[p.to]..' → '..langs[p.from]) or (langs[p.from]..' → '..langs[p.to]))
  end
  dirB:SetShown(n>0 and mode~='gender' and mode~='verbs')
  -- the asked side, French article coloured by gender
@@ -2520,7 +2652,7 @@ refresh=function()
    qExample:SetText((g and (g..'\n') or '')..(ex and (ex[1]..'\n'..ex[2]) or ''))
   end
   cardButtons.flip.label:SetText(practice.shown and 'Скрыть' or 'Показать перевод')
-  L.iconize(cardButtons.flip,practice.shown and 'hide' or 'show')
+  L.iconize(cardButtons.flip,practice.shown and 'hide' or 'show',true); cardButtons.flip.tip=practice.shown and 'Скрыть перевод' or 'Показать перевод'
  else
   local q=practice.question
   if not q or not db.words[q.id] then newQuestion(); q=practice.question end
