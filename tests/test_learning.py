@@ -145,13 +145,19 @@ def main():
     # the daily goal: a toast once the day's count reaches it
     db.goal = 3; db.goalDone = None
     db.stats.today = 0; db.stats.day = lua.eval('os.date("%Y-%m-%d")')
-    for _ in range(3):
-        L.grade(1, True)
+    db.words[1].seen = None
+    L.grade(1, True); L.grade(1, True)
+    check(db.stats.today == 1, 'goal: the same word answered twice today counts once')
+    for k in range(1, 4):
+        if db.words[k + 1] is None:
+            L.save(lua.table(row=L.rows[50 + k], **{'from': 1, 'to': 2}))
+        db.words[k + 1].seen = None
+    L.grade(2, True); L.grade(3, True)
     check(toasted().count('Цель на сегодня выполнена') == 1, 'goal: reached -> one toast')
     L.grade(1, True)
     check(toasted().count('Цель на сегодня выполнена') == 1, 'goal: only once a day')
     line = L.headerLine('EN', 'RU')
-    check('4 / 3|r сегодня' in line, f'header shows the goal ({line!r})')
+    check('3 / 3|r сегодня' in line, f'header shows the goal ({line!r})')
 
     # dictionary: search and filters (the page frame is an upvalue of drawList)
     getup = lua.eval('debug.getupvalue')
