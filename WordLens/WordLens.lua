@@ -1653,8 +1653,12 @@ local function button(f,x,y,w,h,title,fn)
  b.label:SetText(title)
  b:RegisterForClicks('LeftButtonUp','RightButtonUp')
  b:SetScript('OnClick',fn)
- b:SetScript('OnEnter',function(s) s.hover=true; paintButton(s); if s.tip then GameTooltip:SetOwner(s,'ANCHOR_RIGHT'); GameTooltip:SetText(s.tip,1,1,1,1,true); GameTooltip:Show() end end)
- b:SetScript('OnLeave',function(s) s.hover=false; paintButton(s); if s.tip then GameTooltip:Hide() end end)
+ local g=b:CreateAnimationGroup(); local sc=g:CreateAnimation('Scale')
+ if sc.SetScaleFrom then sc:SetScaleFrom(1,1); sc:SetScaleTo(1.03,1.03) else sc:SetScale(1.03,1.03) end
+ sc:SetDuration(.12); sc:SetSmoothing('OUT'); sc:SetEndDelay(86400); if sc.SetOrigin then sc:SetOrigin('CENTER',0,0) end
+ b.grow=g
+ b:SetScript('OnEnter',function(s) s.hover=true; paintButton(s); if not s.seg and s:IsEnabled() then s.grow:Play() end; if s.tip then GameTooltip:SetOwner(s,'ANCHOR_RIGHT'); GameTooltip:SetText(s.tip,1,1,1,1,true); GameTooltip:Show() end end)
+ b:SetScript('OnLeave',function(s) s.hover=false; s.grow:Stop(); paintButton(s); if s.tip then GameTooltip:Hide() end end)
  buttons[#buttons+1]=b; paintButton(b)
  return b
 end
@@ -1750,6 +1754,7 @@ end
 L.remember=remember
 local function grade(i,ok)
  local w=db.words[i]; if not w then return end
+ w.seen=today()
  w.box=ok and math.min(5,(w.box or 1)+1) or 1
  w.due=time()+INTERVAL[w.box]
  if ok then w.right=(w.right or 0)+1 else w.wrong=(w.wrong or 0)+1 end
@@ -1767,6 +1772,8 @@ local function contextLine(p)
  if not p.context then return '' end
  local a=words(p)
  local c=p.context
+ -- saved from a tooltip title: the "sentence" is the word itself, nothing to add
+ if #fold(c)<=#fold(a)+3 then return '' end
  local s,e=fold(c):find(fold(a),1,true)
  if s then c=c:sub(1,s-1)..'|cffbfb5ff'..c:sub(s,e)..'|r'..c:sub(e+1) end
  return c
@@ -1894,11 +1901,11 @@ local function sides(p)
  if practice.reverse then a,t,from,to=t,a,to,from end
  return withArticle(a,from),withArticle(t,to),from,to,a,t
 end
-cardButtons.prev=button(practice,W/2-84,H-150,48,32,'<',function() practice.cursor=(practice.cursor-2)%#db.words+1; practice.shown=false; refresh() end)
-cardButtons.flip=button(practice,W/2-30,H-150,60,32,'',function() practice.shown=not practice.shown; refresh() end)
-cardButtons.next=button(practice,W/2+36,H-150,48,32,'>',function() practice.cursor=practice.cursor%#db.words+1; practice.shown=false; refresh() end)
-cardButtons.no=button(practice,20,H-104,(W-50)/2,40,'Не помню',function() grade(practice.cursor,false); L.feedback(false,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; refresh() end)
-cardButtons.yes=button(practice,30+(W-50)/2,H-104,(W-50)/2,40,'Помню',function() grade(practice.cursor,true); L.feedback(true,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; refresh() end)
+cardButtons.prev=button(practice,W/2-84,(H-80)-146,48,32,'<',function() practice.cursor=(practice.cursor-2)%#db.words+1; practice.shown=false; refresh() end)
+cardButtons.flip=button(practice,W/2-36,(H-80)-146,72,32,'',function() practice.shown=not practice.shown; refresh() end)
+cardButtons.next=button(practice,W/2+36,(H-80)-146,48,32,'>',function() practice.cursor=practice.cursor%#db.words+1; practice.shown=false; refresh() end)
+cardButtons.no=button(practice,20,(H-80)-98,(W-50)/2,40,'Не помню',function() grade(practice.cursor,false); L.feedback(false,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; refresh() end)
+cardButtons.yes=button(practice,30+(W-50)/2,(H-80)-98,(W-50)/2,40,'Помню',function() grade(practice.cursor,true); L.feedback(true,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; refresh() end)
 local function randomWord(lang,avoid)
  for _=1,60 do
   local v=split(L.rows[math.random(#L.rows)])
@@ -2094,8 +2101,18 @@ local function answer(text)
   grade(q.id,q.ok)
  end
  practice.score[1]=practice.score[1]+(q.ok and 1 or 0); practice.score[2]=practice.score[2]+1
+ practice.history=practice.history or {}
+ table.insert(practice.history,q.ok and true or false)
+ if #practice.history>20 then table.remove(practice.history,1) end
  refresh()
  if L.feedback then L.feedback(q.ok,qWord) end
+ -- a choice moves on by itself (typing keeps Enter / "Дальше")
+ if practice.mode~='type' then
+  local mode=practice.mode
+  C_Timer.After(q.ok and .9 or 1.8,function()
+   if practice.question==q and practice.mode==mode then newQuestion(); refresh() end
+  end)
+ end
 end
 for k=1,4 do
  testButtons[k]=button(practice,20,250+(k-1)*38,W-40,32,'',function(self) answer(self.text) end)
@@ -2113,7 +2130,39 @@ input:SetScript('OnEscapePressed',function(self) self:ClearFocus() end)
 testButtons.input=input
 own[input]=true
 book:HookScript('OnHide',function() input:ClearFocus() end)
-testButtons.next=button(practice,W/2-80,450,160,30,'Дальше',function() newQuestion(); input:SetText(''); refresh(); if practice.mode=='type' then input:SetFocus() end end)
+do
+ input:SetSize(W-80,46); input:SetFont(FONT,17,''); input:SetTextInsets(20,54,0,0)
+ input.fill:color(0,0,0,0); input.edge:color(0,0,0,0)
+ input.glow=nineSlice(input,'Shadow.tga',64,24,12,'BACKGROUND',-8)
+ input.pill=nineSlice(input,'Fill.tga',64,16,0,'BACKGROUND',-6)
+ input.ring=nineSlice(input,'Line.tga',64,16,0,'BORDER',-6)
+ input.hint=fontString(input,15,C.faint,'CENTER'); input.hint:SetPoint('LEFT',20,0); input.hint:SetPoint('RIGHT',-54,0); input.hint:SetText('Впиши перевод')
+ input.go=button(practice,0,0,36,36,'',function() local e=input; if practice.question and practice.question.answered then newQuestion(); e:SetText(''); refresh(); e:SetFocus() else answer(e:GetText()) end end)
+ input.go:SetParent(input); input.go:ClearAllPoints(); input.go:SetPoint('RIGHT',-5,0); input.go:SetFrameLevel(input:GetFrameLevel()+2)
+ input.go.tip='Проверить (Enter)'
+ function L.paintInput()
+  local q=practice.question
+  local c,ring,glow=C.accent,.0,0
+  local fill={.085,.082,.079,1}
+  if q and q.answered then
+   c=q.ok and C.good or (q.noArticle and {.91,.71,.35}) or C.bad
+   fill={c[1]*.16+.06,c[2]*.16+.06,c[3]*.16+.06,1}; ring=.85; glow=.25
+  elseif input:HasFocus() then ring=.9; glow=.32
+  elseif input.hover then ring=.18; c={1,1,1} end
+  input.pill:color(fill[1],fill[2],fill[3],fill[4]); input.ring:color(c[1],c[2],c[3],ring); input.glow:color(c[1],c[2],c[3],glow)
+  local empty=(input:GetText() or '')==''
+  input.hint:SetShown(empty and not input:HasFocus() and not (q and q.answered))
+  -- the round button inside: arrow to check, or "next" once answered
+  input.go.kind=((q and q.answered) or not empty) and 'good' or nil
+  L.iconize(input.go,(q and q.answered) and 'next' or 'yes',true)
+ end
+ input:SetScript('OnEditFocusGained',function() L.paintInput() end)
+ input:SetScript('OnEditFocusLost',function() L.paintInput() end)
+ input:SetScript('OnTextChanged',function() L.paintInput() end)
+ input:SetScript('OnEnter',function(e) e.hover=true; L.paintInput() end)
+ input:SetScript('OnLeave',function(e) e.hover=false; L.paintInput() end)
+end
+testButtons.next=button(practice,W/2-80,(H-80)-96,160,32,'Дальше',function() newQuestion(); input:SetText(''); refresh(); if practice.mode=='type' then input:SetFocus() end end)
 
 -- Settings page: 3x2 selector grid + grouped toggles
 local function setting(x,y,w,h,fn,tip)
@@ -2185,15 +2234,18 @@ local function segmented(parent,x,y,w,h,list)
  t.fill:color(.07,.067,.064,.88); t.edge:color(0,0,0,0)
  local th=CreateFrame('Frame',nil,t); control(th); th:SetFrameLevel(t:GetFrameLevel()+1)
  th.fill:color(C.accent[1]*.34+.07,C.accent[2]*.34+.07,C.accent[3]*.34+.08,1); th.edge:color(0,0,0,0)
- local sw=(w-6)/#list
- th:SetSize(sw,h-6); th:Hide()
- for i,b in ipairs(list) do
-  b:SetParent(t); b:ClearAllPoints(); b:SetPoint('TOPLEFT',t,'TOPLEFT',3+(i-1)*sw,-3); b:SetSize(sw,h-6)
-  b:SetFrameLevel(t:GetFrameLevel()+2); b.seg=t; b.segIndex=i
+ th:Hide()
+ for _,b in ipairs(list) do b:SetParent(t); b:SetFrameLevel(t:GetFrameLevel()+2); b.seg=t end
+ function t.layout(vis)
+  local sw=(w-6)/#vis; t.sw=sw; t.x=nil
+  th:SetSize(sw,h-6)
+  for _,b in ipairs(list) do b:Hide() end
+  for i,b in ipairs(vis) do b:Show(); b:ClearAllPoints(); b:SetPoint('TOPLEFT',t,'TOPLEFT',3+(i-1)*sw,-3); b:SetSize(sw,h-6); b.segIndex=i end
  end
+ t.layout(list)
  t:SetScript('OnUpdate',function(s,el)
-  local b=s.target; if not b then return end
-  local tx=3+(b.segIndex-1)*sw
+  local b=s.target; if not b or not b:IsShown() then return end
+  local tx=3+(b.segIndex-1)*s.sw
   if not s.x or not th:IsShown() then s.x=tx else s.x=s.x+(tx-s.x)*math.min(1,el*16) end
   if math.abs(s.x-tx)<.4 then s.x=tx end
   th:ClearAllPoints(); th:SetPoint('TOPLEFT',s,'TOPLEFT',s.x,-3); th:Show()
@@ -2207,7 +2259,86 @@ tabs[4]:ClearAllPoints(); tabs[4]:SetPoint('TOPLEFT',W-116,-16); tabs[4]:SetSize
 modeCards.label:SetText('Карты'); modeGender.label:SetText('Род'); practice.modeVerbs.label:SetText('Глаголы')
 modeCards.tip='Карточки: вспомни перевод'; modeTest.tip='Выбор из 4 вариантов'; modeType.tip='Впиши перевод'
 for _,b in ipairs({modeCards,modeTest,modeType,modeGender,practice.modeVerbs}) do b.label:SetFont(FONT_MEDIUM,12,'') end
-segmented(practice,20,104,W-40,32,{modeCards,modeTest,modeType,modeGender,practice.modeVerbs})
+-- the dot row at the bottom of the practice page
+local dotRow=CreateFrame('Frame',nil,practice); dotRow:SetSize(W-40,16); dotRow:SetPoint('TOPLEFT',20,-((H-80)-38)); dotRow:EnableMouse(true)
+dotRow.tex={}
+dotRow.more=fontString(dotRow,11,C.faint,'LEFT')
+dotRow.msg=fontString(dotRow,12,C.good,'CENTER'); dotRow.msg:SetPoint('CENTER')
+function L.drawDots(list,msg,tip)
+ local n=math.min(#list,24)
+ for i=n+1,#dotRow.tex do dotRow.tex[i]:Hide() end
+ dotRow.msg:SetText(n==0 and (msg or '') or '')
+ local more=#list-n
+ local step=14
+ local x0=(W-40-(n*step-6)-(more>0 and 30 or 0))/2
+ for i=1,n do
+  local t=dotRow.tex[i]
+  if not t then t=dotRow:CreateTexture(nil,'ARTWORK'); t:SetTexture(MEDIA..'Dot.tga'); dotRow.tex[i]=t end
+  local d=list[i]; local sz=d.current and 11 or 8
+  t:SetSize(sz,sz); t:ClearAllPoints(); t:SetPoint('CENTER',dotRow,'LEFT',x0+(i-1)*step+4,0)
+  local c=(d.state=='done' and C.good) or (d.state=='bad' and C.bad) or (d.current and C.accentText) or {.40,.38,.36}
+  t:SetVertexColor(c[1],c[2],c[3],1); t:Show()
+ end
+ dotRow.more:ClearAllPoints(); dotRow.more:SetPoint('LEFT',dotRow,'LEFT',x0+n*step,0); dotRow.more:SetText(more>0 and ('+'..more) or '')
+ dotRow.tip=tip; dotRow.count=n
+end
+dotRow:SetScript('OnEnter',function(f) if f.tip then GameTooltip:SetOwner(f,'ANCHOR_TOP'); GameTooltip:SetText(f.tip,1,1,1,1,true); GameTooltip:Show() end end)
+dotRow:SetScript('OnLeave',function() GameTooltip:Hide() end)
+L.dotRow=dotRow
+practice.modeSeg=segmented(practice,20,104,W-40,32,{modeCards,modeTest,modeType,modeGender,practice.modeVerbs})
+-- practice page helpers (kept out of refresh: Lua allows it only 60 upvalues)
+function L.frModes()
+ -- French modes only for someone who uses French
+ local fr=sourceLang()==3 or db.target==3
+ if not fr then for _,w in ipairs(db.words) do if w.from==3 or w.to==3 then fr=true break end end end
+ if practice.frShown~=fr then
+  practice.frShown=fr
+  practice.modeSeg.layout(fr and {modeCards,modeTest,modeType,modeGender,practice.modeVerbs} or {modeCards,modeTest,modeType})
+ end
+ if not fr and (practice.mode=='gender' or practice.mode=='verbs') then practice.mode='cards'; practice.question=nil end
+end
+function L.layoutPractice(mode,n)
+ input:ClearAllPoints(); input:SetPoint('TOPLEFT',40,-((H-80)-150)); L.paintInput()
+ -- the question block is centred in the free space above the controls
+ do
+  local PH=H-80
+  local bottom=({cards=PH-152,test=PH-212,verbs=PH-212,gender=PH-106,type=PH-154})[mode] or PH-152
+  local top=176
+  local items={{qWord,0},{practice.ipa,4},{qInfo,6},{qContext,10},{qAnswer,12},{qExample,8}}
+  local total,first=0,true
+  for _,it in ipairs(items) do
+   local t=it[1]:GetText(); it.on=t~=nil and t~=''
+   if it.on then it.h=it[1]:GetStringHeight(); total=total+it.h+(first and 0 or it[2]); first=false end
+  end
+  local y=top+math.max(0,(bottom-top-total)/2); first=true
+  for _,it in ipairs(items) do
+   if it.on then
+    if not first then y=y+it[2] end
+    local fs=it[1]; fs:ClearAllPoints(); fs:SetPoint('TOPLEFT',(fs==qContext or fs==qExample) and 30 or 20,-y)
+    y=y+it.h; first=false
+   end
+  end
+ end
+ -- dots: today's words, green once reviewed (French drills: this session's answers)
+ do
+  local list,doneN={},0
+  if mode=='gender' or mode=='verbs' then
+   for _,ok in ipairs(practice.history or {}) do list[#list+1]={state=ok and 'done' or 'bad'} end
+  else
+   local now,d=time(),today()
+   local todo={}
+   for i,w in ipairs(db.words) do
+    local cur=(mode=='cards' and i==practice.cursor) or (practice.question and practice.question.id==i) or false
+    if w.seen==d then list[#list+1]={state='done',current=cur}; doneN=doneN+1
+    elseif (w.due or 0)<=now then todo[#todo+1]={state='todo',current=cur} end
+   end
+   for _,t in ipairs(todo) do list[#list+1]=t end
+  end
+  local st=db.stats
+  L.drawDots(list,n>0 and 'Всё повторено на сегодня' or '',
+   string.format('Сегодня повторено: %d из %d\nДней подряд: %d',doneN,#list,st.streak or 0))
+ end
+end
 iconize(prevPage,'prev',true); iconize(nextPage,'next',true)
 
 -- Celebrations: a burst on a right answer, a shake on a wrong one, toasts for achievements
@@ -2539,13 +2670,14 @@ end
 
 refresh=function()
  skinPanel(book); skinPanel(card)
+ book:SetHeight(pageID==2 and H-80 or H)
  if L.mini:IsShown() then skinPanel(L.mini); L.refreshMini() end
  setOn(L.pinB,L.mini:IsShown())
  for _,b in ipairs(buttons) do paintButton(b) end
  for i,p in ipairs(pages) do p:SetShown(i==pageID); setOn(tabs[i],i==pageID) end
  local n=#db.words
  local due=dueCount()
- sub:SetText(string.format('%s → %s · %s%s · в словаре %d · к повторению %d',langs[sourceLang()],langs[db.target],keyNames[db.key],db.toggleKey and ' (перекл.)' or ' + наведение',n,due))
+ sub:SetText(string.format('%s → %s · %s%s · в словаре %d · к повторению %d',langs[sourceLang()],langs[db.target],keyNames[db.key],db.toggleKey and ' (перекл.)' or ' + наведение',n,due)..((db.stats.streak or 0)>1 and (' · серия '..db.stats.streak..' дн.') or ''))
  setOn(tabs[2],pageID==2); tabs[2].label:SetText(due>0 and ('Практика ('..due..')') or 'Практика')
  tabs[3].label:SetText(#db.npcLog>0 and ('Диалоги ('..#db.npcLog..')') or 'Диалоги')
  -- dictionary
@@ -2574,19 +2706,21 @@ refresh=function()
  end
  pageText:SetText(listPage..' / '..pagesN)
  prevPage:SetShown(listPage>1); nextPage:SetShown(listPage<pagesN)
- -- practice
+ L.frModes()
  local mode=practice.mode
  setOn(modeCards,mode=='cards'); setOn(modeTest,mode=='test'); setOn(modeType,mode=='type'); setOn(modeGender,mode=='gender'); setOn(practice.modeVerbs,mode=='verbs')
  for _,b in pairs(cardButtons) do b:SetShown(mode=='cards' and n>0) end
+ cardButtons.prev:Hide(); cardButtons.next:Hide()
  for _,b in pairs(testButtons) do b:SetShown(false) end
  for k=1,4 do
   local b=testButtons[k]; b:ClearAllPoints()
-  if mode=='gender' then b:SetPoint('TOPLEFT',20+(k-1)*((W-50)/2+10),-356); b:SetSize((W-50)/2,40)
-  else b:SetPoint('TOPLEFT',20,-(268+(k-1)*38)); b:SetSize(W-40,32) end
+  -- answers sit at the bottom, above the dots; the question is centred above them
+  if mode=='gender' then b:SetPoint('TOPLEFT',20+(k-1)*((W-50)/2+10),-((H-80)-98)); b:SetSize((W-50)/2,40)
+  else b:SetPoint('TOPLEFT',20,-((H-80)-90-(4-k)*38)); b:SetSize(W-40,32) end
  end
  qExample:SetText(''); qContext:SetText(''); qAnswer:SetText(''); practice.ipa:SetText('')
  local s=db.stats
- stats:SetText(string.format('Сегодня: %d повторений · серия: %d дн. · к повторению: %d',s.day==today() and s.today or 0,s.streak or 0,due))
+ stats:SetText('')
  if n>0 then
   local p=db.words[math.max(1,math.min(practice.cursor,n))]
   dirB.label:SetText(practice.reverse and (langs[p.to]..' → '..langs[p.from]) or (langs[p.from]..' → '..langs[p.to]))
@@ -2604,7 +2738,7 @@ refresh=function()
   if not q.empty then
    qWord:SetText(q.answered and (q.pron..q.right) or (q.pron..'___'))
    if q.answered and db.ipa~='off' then practice.ipa:SetText(L.ipa_for(q.right,3) or '') end
-   qInfo:SetText(string.format('%s%s · верно %d из %d',q.inf,q.ru~='' and (' ('..q.ru..')') or '',practice.score[1],practice.score[2]))
+   qInfo:SetText(q.inf..(q.ru~='' and (' — '..q.ru:lower()) or ''))
    for k=1,4 do
     local b=testButtons[k]; local text=q.options[k]
     b:SetShown(text~=nil); b.text=text; b.label:SetText(text or '')
@@ -2624,7 +2758,7 @@ refresh=function()
    local other=q.other or ''
    qWord:SetText(q.answered and withArticle(q.word,3,true) or ('... '..q.word))
    if db.ipa~='off' then practice.ipa:SetText(L.ipa_for(q.word,3) or '') end
-   qInfo:SetText(string.format('%s · верно %d из %d',other,practice.score[1],practice.score[2]))
+   qInfo:SetText(other)
    for k=1,2 do
     local b=testButtons[k]; local text=q.options[k]
     b:SetShown(true); b.text=text; b.label:SetText(text)
@@ -2642,7 +2776,7 @@ refresh=function()
   local p=db.words[practice.cursor]
   qWord:SetText(shown(p,'ask'))
   if db.ipa~='off' then local _,_,from,to,a,t=sides(p); practice.ipa:SetText((from~=2 and L.ipa_for(a,from)) or (practice.shown and to~=2 and L.ipa_for(t,to)) or '') end
-  qInfo:SetText(string.format('%d из %d · уровень %d из 5',practice.cursor,n,p.box or 1))
+  qInfo:SetText('')
   qContext:SetText(practice.reverse and '' or contextLine(p))
   if practice.shown then
    local _,_,from,to,a,t=sides(p)
@@ -2660,7 +2794,7 @@ refresh=function()
    local p=db.words[q.id]
    qWord:SetText(shown(p,'ask'))
   if db.ipa~='off' then local _,_,from,to,a,t=sides(p); practice.ipa:SetText((from~=2 and L.ipa_for(a,from)) or (practice.shown and to~=2 and L.ipa_for(t,to)) or '') end
-   qInfo:SetText(string.format('%s · верно %d из %d',mode=='test' and 'Выбери перевод' or 'Впиши перевод и нажми Enter',practice.score[1],practice.score[2]))
+   qInfo:SetText(mode=='test' and 'Выбери перевод' or '')
    qContext:SetText(practice.reverse and '' or contextLine(p))
    if mode=='test' then
     for k=1,4 do
@@ -2681,6 +2815,8 @@ refresh=function()
    testButtons.next:SetShown(q.answered~=nil)
   end
  end
+ testButtons.next:Hide() -- typing: the round button in the field and Enter move on
+ L.layoutPractice(mode,n)
  -- dialogues
  do
   local dlg=pages[3]

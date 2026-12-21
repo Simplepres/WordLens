@@ -28,7 +28,8 @@
 - **Карточки**: слово и предложение, где ты его встретил, затем «Показать перевод» и «Помню» / «Не помню».
 - **Выбор**: 4 варианта ответа (`/wl test`).
 - **Впиши**: набери перевод и нажми Enter (`/wl type`). Регистр, ё/е и точка в конце не важны. Французское существительное без артикля не засчитывается: аддон подскажет «Нужен артикль».
-- **Род (FR)**: le или la, а перед гласной un или une (`/wl fr`).
+- **Род (FR)** и **Глаголы**: le или la, un или une, спряжение (`/wl fr`). Эти режимы видны, только если ты учишь французский.
+- Точки внизу — слова на сегодня: зелёная — повторено, серая — ещё нет. Наведи, чтобы увидеть счёт и дни подряд. В режимах с вариантами следующее слово появляется само.
 - Кнопка направления меняет его: с изучаемого языка или на него.
 
 Интервальное повторение: уровень 1 — сразу, 2 — через день, 3 — через 3 дня, 4 — через неделю, 5 — через 3 недели. Ошибка возвращает слово на уровень 1. Вверху окна видно, сколько слов ждут повторения. Внизу — сколько повторений сегодня и сколько дней подряд ты занимаешься. При входе в игру чат напомнит о словах к повторению.
@@ -69,4 +70,4 @@ The build tools and their Python environment (`tools/.venv`, `tools/.cache`, abo
 
 ## Checks
 
-`python3 tests/test_lookup.py` (51 checks: lookups, lemmas, aligned translations, IPA, French, verbs, UI) and `python3 tests/test_english.py` (29 checks: the English core, contractions, phrasal verbs, irregular plurals, the packed data) and `python3 tests/test_extras.py` (103 checks: icons, banner, celebrations, achievements, mini window, flights, snow, switches) run the real addon files in .toc order on a WoW API mock via lupa. Not a replacement for a check in the game.
+`python3 tests/test_lookup.py` (51 checks: lookups, lemmas, aligned translations, IPA, French, verbs, UI) and `python3 tests/test_english.py` (29 checks: the English core, contractions, phrasal verbs, irregular plurals, the packed data) and `python3 tests/test_extras.py` (107 checks: icons, banner, celebrations, achievements, mini window, flights, snow, switches) run the real addon files in .toc order on a WoW API mock via lupa. Not a replacement for a check in the game.

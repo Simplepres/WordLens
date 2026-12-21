@@ -16,7 +16,7 @@
 
 ## Установка
 
-[Скачать WordLens 0.7.3](https://github.com/Simplepres/WordLens/archive/refs/heads/main.zip) (архив ветки main), из него скопировать папку `WordLens` в `World of Warcraft/_forever_/Interface/AddOns` и **полностью перезапустить игру**: новые файлы `/reload` не загружает. Раздел [Releases](https://github.com/Simplepres/WordLens/releases) пока содержит только старую 0.2.0.
+[Скачать WordLens 0.7.4](https://github.com/Simplepres/WordLens/archive/refs/heads/main.zip) (архив ветки main), из него скопировать папку `WordLens` в `World of Warcraft/_forever_/Interface/AddOns` и **полностью перезапустить игру**: новые файлы `/reload` не загружает. Раздел [Releases](https://github.com/Simplepres/WordLens/releases) пока содержит только старую 0.2.0.
 
 ## English
 
@@ -32,7 +32,7 @@ Hold Alt and point at any text in WoW Forever: the word is highlighted and a car
 
 - `python3 tests/test_lookup.py`: переводы, формы слов, транскрипции, французский, глаголы, вкладки книги.
 - `python3 tests/test_english.py`: английское ядро, сокращения, фразовые глаголы, упакованные данные (29).
-- `python3 tests/test_extras.py`: иконки, баннер, анимации, достижения, мини-окно, полёты, снег, переключатели (103).
+- `python3 tests/test_extras.py`: иконки, баннер, анимации, достижения, мини-окно, полёты, снег, переключатели, точки прогресса (107).
 - `python3 tests/check_glyphs.py`: все символы, которые может показать аддон, есть в шрифте.
 
 Это не замена проверки в клиенте.
