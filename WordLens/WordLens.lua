@@ -2789,6 +2789,27 @@ miniDir.tip='Направление перевода'; miniDir.label:SetFont(FON
 local miniOpen=button(mini,MW-54,9,22,22,'',function() open(2) end); miniOpen:ClearAllPoints(); miniOpen:SetPoint('TOPRIGHT',-32,-9); iconize(miniOpen,'expand',true); miniOpen.tip='Открыть большое окно'; miniOpen.kind='ghost'
 local miniClose=button(mini,MW-30,9,22,22,'',function() L.toggleMini(false) end); miniClose:ClearAllPoints(); miniClose:SetPoint('TOPRIGHT',-8,-9); iconize(miniClose,'close',true); miniClose.tip='Убрать мини-окно'; miniClose.kind='ghost'
 mini.word=fontString(mini,17,C.text,'CENTER',true); mini.word:SetPoint('TOPLEFT',30,-38); mini.word:SetPoint('TOPRIGHT',-30,-38); mini.word:SetWordWrap(false)
+-- hover the word: the sentence where you met it (its translation only once the answer is open)
+mini.wordHover=CreateFrame('Frame',nil,mini); mini.wordHover:SetPoint('TOPLEFT',mini.word,'TOPLEFT',0,4); mini.wordHover:SetPoint('BOTTOMRIGHT',mini.word,'BOTTOMRIGHT',0,-4)
+mini.wordHover:SetScript('OnEnter',function(f)
+ local p=mini.cursor and db.words[mini.cursor]; if not p then return end
+ local src,tr=L.usage(p)
+ local line=contextLine(p); if line=='' then line=src or '' end
+ if line=='' then return end
+ local open=mini.shown or (mini.q and mini.q.answered) or (mini.tq and mini.tq.answered) or mini.radioPhase==1 or mini.mode=='dict'
+ GameTooltip:SetOwner(f,'ANCHOR_TOP')
+ GameTooltip:SetText(words(L.view(p)) or '',1,1,1)
+ GameTooltip:AddLine(line,C.text[1],C.text[2],C.text[3],true)
+ local same=src and (line==src or src==p.context)
+ if open and same and tr and tr~='' then GameTooltip:AddLine(tr,C.sub[1],C.sub[2],C.sub[3],true)
+ elseif not open and same and tr then GameTooltip:AddLine('Перевод предложения — после ответа',C.faint[1],C.faint[2],C.faint[3]) end
+ GameTooltip:Show()
+end)
+mini.wordHover:SetScript('OnLeave',function() GameTooltip:Hide() end)
+-- the word still drags the window, like the rest of it
+mini.wordHover:RegisterForDrag('LeftButton')
+mini.wordHover:SetScript('OnDragStart',function() GameTooltip:Hide(); local f=mini:GetScript('OnDragStart'); if f then f(mini) end end)
+mini.wordHover:SetScript('OnDragStop',function() local f=mini:GetScript('OnDragStop'); if f then f(mini) end end)
 mini.word:SetShadowColor(0,0,0,.85); mini.word:SetShadowOffset(1,-1)
 -- the speaker sits right after the word
 local miniSpeak=button(mini,0,0,20,20,'',function()
