@@ -1135,11 +1135,18 @@ local function stripFrenchElision(s)
  return sf:match("^[%a][%a]?'(.+)$") or sf:match("^[Jj]usqu'(.+)$") or sf:match("^[Ll]orsqu'(.+)$") or sf:match("^[Pp]uisqu'(.+)$") or sf:match("^[Qq]uelqu'(.+)$")
 end
 -- Whole text (an item, a mob, a button) or its label before ":" / around a number.
-local function translate(s)
+local function translate(s,forceLang)
  if type(s)~='string' or issecretvalue and issecretvalue(s) then return end
+ -- the chosen language first, then the game's own: someone learning French on an English
+ -- client still gets English text translated (and practises it in French, see L.view)
+ if not forceLang and locale~=sourceLang() then
+  local r,l=translate(s,sourceLang())
+  if r then return r,l end
+  return translate(s,locale)
+ end
  s=plain(s):gsub('[ \t\r\n]+',' '):match('^ *(.-) *$')
  if s=='' or #s>500 then return end
- local lang=sourceLang()
+ local lang=forceLang or sourceLang()
  s=s:gsub('^%[%d+%+?%] *',''):gsub('^%d+/%d+ *',''):gsub(' *[:%-]? *%d+/%d+$','')
  s=s:gsub('^%[(.+)%]$','%1') -- [Item Link]
  L.lastWord=(not s:find(' ',1,true)) and stripPunct(s) or nil
@@ -2120,6 +2127,7 @@ local function answer(text)
   local s=db.stats; local d=today()
   if s.day~=d then s.streak=(s.day==date('%Y-%m-%d',time()-DAY)) and (s.streak or 0)+1 or 1; s.day=d; s.today=0 end
   s.today=(s.today or 0)+1
+  if L.goalCheck then L.goalCheck() end
  elseif practice.mode=='gender' and q.word then
   local k=fold(q.word)
   local st=db.genderSRS[k] or {box=1,right=0,wrong=0}
@@ -2132,6 +2140,7 @@ local function answer(text)
    local s=db.stats; local d=today()
    if s.day~=d then s.streak=(s.day==date('%Y-%m-%d',time()-DAY)) and (s.streak or 0)+1 or 1; s.day=d; s.today=0 end
    s.today=(s.today or 0)+1
+   if L.goalCheck then L.goalCheck() end
   end
  else
   grade(q.id,q.ok)
@@ -2622,7 +2631,7 @@ end
 -- dictionary (just browse). Under the word, one line says what to do; a bar shows today.
 -- A sentence where the word is used, with its translation: the sentence you met it in
 -- (if the game has its translation), else the shortest example from the game's texts.
-local function mark(text,word,color)
+local function markWord(text,word,color)
  if not text or not word or word=='' then return text end
  local ft,fw=fold(text),fold(word)
  local s,e=ft:find(fw,1,true)
@@ -2661,7 +2670,7 @@ function L.usage(p)
   if best then src,tr=best[1],best[2] end
  end
  if not src then return end
- return mark(src,a,'|cffbfb5ff'),mark(tr,t,'|cffd9d4ff'),own
+ return markWord(src,a,'|cffbfb5ff'),markWord(tr,t,'|cffd9d4ff'),own
 end
 local MW=300
 local mini=panel(MW,134); mini:SetFrameStrata('MEDIUM'); mini:EnableMouse(true); mini:SetMovable(true); mini:SetClampedToScreen(true)
@@ -2706,6 +2715,11 @@ function L.miniMenu()
  menu:Show()
 end
 mini:HookScript('OnHide',function() menu:Hide() end)
+menu:SetScript('OnShow',function(f) f.armed=false; C_Timer.After(.05,function() f.armed=true end) end)
+menu:SetScript('OnUpdate',function(f)
+ -- a click anywhere outside the menu (and its button) closes it
+ if f.armed and (IsMouseButtonDown('LeftButton') or IsMouseButtonDown('RightButton')) and not f:IsMouseOver() and not modeB:IsMouseOver() then f:Hide() end
+end)
 local miniDir=button(mini,114,10,70,20,'',function() practice.reverse=not practice.reverse; mini.shown=false; mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end end)
 miniDir.tip='Направление перевода'; miniDir.label:SetFont(FONT_MEDIUM,10,''); miniDir.kind='glass'
 local miniOpen=button(mini,MW-54,9,22,22,'',function() open(2) end); miniOpen:ClearAllPoints(); miniOpen:SetPoint('TOPRIGHT',-32,-9); iconize(miniOpen,'expand',true); miniOpen.tip='Открыть большое окно'; miniOpen.kind='ghost'
@@ -3190,7 +3204,7 @@ ob.fade:SetVertexColor(C.panel[1],C.panel[2],C.panel[3],1)
 ob.step=fontString(ob,11,C.sub); ob.step:SetPoint('TOPLEFT',24,-22)
 ob.title=fontString(ob,20,C.text,nil,true); ob.title:SetPoint('TOPLEFT',24,-62); ob.title:SetWidth(OW-48); ob.title:SetShadowColor(0,0,0,.8); ob.title:SetShadowOffset(1,-1)
 ob.text=fontString(ob,13,C.sub); ob.text:SetPoint('TOPLEFT',24,-92); ob.text:SetWidth(OW-48); ob.text:SetSpacing(3)
-local skip=button(ob,OW-40,14,26,26,'',function() db.onboarded=true; ob:Hide() end); L.iconize(skip,'close',true); skip.kind='ghost'; skip.tip='Пропустить'
+local skip=button(ob,OW-40,14,26,26,'',function() db.onboarded=true; ob:Hide(); if db.miniOn then L.toggleMini(true) end end); L.iconize(skip,'close',true); skip.kind='ghost'; skip.tip='Пропустить'
 -- choices: big rows with a title and a hint; picked one is lit
 ob.opts={}
 for i=1,5 do
@@ -3290,7 +3304,6 @@ refresh=function()
   else b:SetPoint('TOPLEFT',20,-((H-80)-90-(4-k)*38)); b:SetSize(W-40,32) end
  end
  qExample:SetText(''); qContext:SetText(''); qAnswer:SetText(''); practice.ipa:SetText('')
- local s=db.stats
  stats:SetText('')
  if n>0 then
   local p=L.view(db.words[math.max(1,math.min(practice.cursor,n))])
@@ -3567,11 +3580,13 @@ local greenCache={}
 function L.savedSet(src)
  local n=#db.words
  if greenCache.n==n and greenCache.src==src and greenCache.last==(db.words[n] and db.words[n].row) then return greenCache.set end
+ -- a word saved from English text is still yours when you read the French client, and back:
+ -- the row has every language, so the text's language (game or chosen) is looked up
  local set={}
  for _,p in ipairs(db.words) do
   local v=split(p.row)
-  for _,lang in ipairs({p.from,p.to}) do
-   if lang==src and v[lang] and v[lang]~='' then set[fold(v[lang])]=true end
+  for _,lang in ipairs({src,locale}) do
+   if v[lang] and v[lang]~='' and lang~=db.target then set[fold(v[lang])]=true end
   end
  end
  greenCache={n=n,src=src,last=db.words[n] and db.words[n].row,set=set}
@@ -3601,7 +3616,7 @@ function L.greenRects(region,scale)
      local piece=line:sub(toks[k][1],toks[last][2]-1)
      local f=fold(piece)
      local hitWord=set[f]
-     if not hitWord and size==1 then local st=stems(fold(piece),sourceLang()); if type(st)=='table' then for _,v in ipairs(st) do if set[fold(v)] then hitWord=true break end end end end
+     if not hitWord and size==1 then local st=stems(fold(piece),locale); if type(st)=='table' then for _,v in ipairs(st) do if set[fold(v)] then hitWord=true break end end end end
      if hitWord then
       local a,b=toks[k][1],toks[last][2]
       local before,after=width(line:sub(1,a-1)),width(line:sub(1,b-1))
@@ -3679,6 +3694,11 @@ under=function(region)
      if not r and src==3 then
       local rest=stripFrenchElision(piece)
       if rest then r=lookup(rest,3); l=r and 3 end
+     end
+     -- the game's own language as a fallback (an English client while learning French)
+     if not r and locale~=src then
+      r=lookup(piece,locale); l=r and locale
+      if not r and locale==1 then r=englishPhrase(piece); l=r and 1 end
      end
     end
     if r and size==1 and l==3 and first>1 then
@@ -3765,8 +3785,8 @@ own[pin]=true
 local pinLines={}
 do -- green marks on saved words in the text being read (pinned tooltip, or the hovered text)
  local gf=CreateFrame('Frame',nil,UIParent); gf:SetFrameStrata('TOOLTIP'); gf:SetFrameLevel(5150); gf:SetSize(1,1); gf:SetPoint('BOTTOMLEFT'); gf:EnableMouse(false)
- local pool,used={},0
- function L.hideGreens() for i=1,#pool do pool[i]:Hide() end; used=0 end
+ local pool={}
+ function L.hideGreens() for i=1,#pool do pool[i]:Hide() end end
  function L.showGreens()
   if not db.highlight then return L.hideGreens() end
   local regions={}
@@ -3954,8 +3974,7 @@ L.under=function(region) return tryUnder(region) end
 do -- learning extras: cloze from game sentences, quest words, the daily goal, the voice
 -- Cloze: a sentence from the game where you met the word, with the word left out
 function L.newClozeQuestion()
- local now,cands,due={},{},{}
- now=time()
+ local now,cands,due=time(),{},{}
  local last=practice.question and practice.question.id
  for i,w in ipairs(db.words) do
   local a=words(w)
@@ -4034,11 +4053,12 @@ local qwAll=button(qw,14,46+3*38+4,272,32,'Добавить все',function()
  C_Timer.After(.5,function() qw:Hide() end)
 end)
 qwAll.kind='good'; L.iconize(qwAll,'plus')
+function L.rowSaved(row) for _,w in ipairs(db.words) do if w.row==row then return true end end end
 function L.questWordsPaint()
  local left=0
  for _,r in ipairs(qw.rows) do
   if r:IsShown() then
-   local done=r.add.done or (r.add.p and saved(r.add.p))
+   local done=r.add.done or (r.add.p and L.rowSaved(r.add.p.row))
    r.add.done=done; L.iconize(r.add,done and 'yes' or 'plus',true); r.add.kind=done and 'good' or nil; L.paint(r.add)
    r.word:SetTextColor((done and C.good or C.text)[1],(done and C.good or C.text)[2],(done and C.good or C.text)[3])
    if not done then left=left+1 end
@@ -4058,12 +4078,12 @@ function L.questWords(text)
   if #f>=4 and not f:find("'") then
    local e=seen[f]
    if e then e.count=e.count+1
-   elseif not (src==1 and core[1][f]) then
+   elseif not (locale==1 and core[1][f]) then
     local row,l=translate(w)
-    if row and l==src and l~=db.target then
+    if row and (l==src or l==locale) and l~=db.target then
      local v=split(row)
      local p={row=row,from=l,to=db.target,context=sentence(plainText,a)}
-     if v[db.target] and v[db.target]~='' and fold(v[db.target])~=f and not saved(p) then
+     if v[db.target] and v[db.target]~='' and fold(v[db.target])~=f and not L.rowSaved(row) then
       e={word=w,p=p,count=1,len=#f}; seen[f]=e; list[#list+1]=e
      else seen[f]={count=1} end
     else seen[f]={count=1} end
@@ -4134,7 +4154,6 @@ function L.updateGoalRing()
 end
 function L.headerLine(from,to)
  local done,goal=L.goalProgress()
- local key=keyNames[db.key]..(db.toggleKey and ' (переключение)' or ' + наведение')
  local g=goal>0 and ((done>=goal and '|cff66d68f' or '')..'сегодня '..done..' из '..goal..(done>=goal and '|r' or '')) or ('сегодня '..done)
  local st=(db.stats.streak or 0)>1 and ('   серия '..db.stats.streak..' дн.') or ''
  local lv=L.level()
