@@ -2,7 +2,7 @@
 ## Title: WordLens
 ## Notes: Hold Alt and point at text: the word is highlighted and translated, with examples. Dictionary and practice. /wl
 ## Notes-ruRU: Зажми Alt и наведи на текст: слово подсвечивается и переводится, с примерами из игры. Словарь и практика. /wl
-## Version: 0.16.0
+## Version: 0.16.2
 ## IconTexture: Interface\AddOns\WordLens\Media\Logo
 ## SavedVariables: WordLensAccountDB
 ## SavedVariablesPerCharacter: WordLensDB

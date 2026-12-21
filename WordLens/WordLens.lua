@@ -1848,6 +1848,7 @@ local function grade(i,ok)
  L.rollDay(s)
  s.today=(s.today or 0)+1
  if L.goalCheck then L.goalCheck() end
+ if L.syncWindows then L.syncWindows(i,L.mini and L.mini.grading) end
 end
 -- The word's sentence with the word itself in gold.
 local function contextLine(p)
@@ -1953,7 +1954,7 @@ practice.modeVerbs=button(practice,20+(modeW+6)*4,100,modeW,28,'Глаголы',
 practice.modeVerbs.tip='Французские глаголы: спряжение (je, il, vous, ils)'
 local dirB=button(practice,W-118,146,98,24,'',function() practice.reverse=not practice.reverse; practice.question=nil; practice.shown=false; refresh() end)
 dirB.tip='Направление: с изучаемого языка или на него'
-local qWord=fontString(practice,24,C.text,'CENTER',true); qWord:SetPoint('TOPLEFT',20,-176); qWord:SetWidth(W-40)
+local qWord=fontString(practice,30,C.text,'CENTER',true); qWord:SetPoint('TOPLEFT',20,-176); qWord:SetWidth(W-40)
 practice.ipa=fontString(practice,13,C.accentText,'CENTER'); practice.ipa:SetFont(FONT_IPA,13,''); practice.ipa:SetPoint('TOPLEFT',20,-206); practice.ipa:SetWidth(W-40)
 local qInfo=fontString(practice,12,C.faint,'CENTER'); qInfo:SetPoint('TOPLEFT',20,-226); qInfo:SetWidth(W-40)
 local qContext=fontString(practice,13,C.sub,'CENTER'); qContext:SetPoint('TOPLEFT',30,-246); qContext:SetWidth(W-60); qContext:SetWordWrap(true)
@@ -2528,6 +2529,11 @@ function L.layoutPractice(mode,n)
    if it.on then
     if not first then y=y+it[2] end
     local fs=it[1]; fs:ClearAllPoints(); fs:SetPoint('TOPLEFT',(fs==qContext or fs==qExample) and 30 or 20,-y)
+    if fs==qWord then
+     -- the speaker sits right after the word, like in the mini window
+     local sw=qWord:GetStringWidth(); local half=math.min((type(sw)=='number' and sw or 0)/2,(W-40)/2-40)
+     practice.speakB:ClearAllPoints(); practice.speakB:SetPoint('LEFT',practice,'TOPLEFT',W/2+half+6,-(y+it.h/2))
+    end
     y=y+it.h; first=false
    end
   end
@@ -2904,7 +2910,7 @@ function L.miniSkip()
  local p=db.words[q.id]
  q.meanings=p and L.meanings(p) or {q.right}
  q.answered=''; q.ok=false; q.skipped=true
- grade(q.id,false)
+ mini.grading=true; grade(q.id,false); mini.grading=false
  L.refreshMini(); if book:IsShown() then refresh() end
  mi:SetFocus() -- Enter moves on
 end
@@ -2925,7 +2931,7 @@ function L.miniType(text)
  q.meanings=p and L.meanings(p) or {q.right}
  local ok=L.typedMatches(text,q.meanings)
  q.answered=text; q.ok=ok
- grade(q.id,ok); L.feedback(ok,mini.word)
+ mini.grading=true; grade(q.id,ok); mini.grading=false; L.feedback(ok,mini.word)
  L.refreshMini(); if book:IsShown() then refresh() end
  -- no timer: the answer and the example stay until Enter (or the arrow in the field)
 end
@@ -3156,8 +3162,23 @@ local function makeChoice(i)
  for k=#opts,2,-1 do local j=math.random(k); opts[k],opts[j]=opts[j],opts[k] end
  return {id=i,right=ans,options=opts}
 end
+-- the right side of the mini stats line: bonus, level, XP, learned; parts that do not fit are dropped
+function L.miniStats(bonus)
+ local parts={}
+ if bonus>1 then parts[#parts+1]='|cff3ddc80+'..math.floor((bonus-1)*100+.5)..'% XP|r' end
+ parts[#parts+1]='ур. '..L.level()
+ parts[#parts+1]=(db.xp or 0)..' XP'
+ parts[#parts+1]='выуч. '..L.learnedCount()
+ local function num(v,d) return type(v)=='number' and v or d end
+ local room=num(mini:GetWidth(),260)-28-num(mini.today:GetStringWidth(),0)-12
+ for k=#parts,1,-1 do
+  mini.stats:SetText(table.concat(parts,' · ',1,k))
+  if num(mini.stats:GetStringWidth(),0)<=room or k==1 then break end
+ end
+end
 function L.refreshMini()
  if not mini:IsShown() then return end
+ if db.miniAutoV~=16 then db.miniAutoV=16; if db.miniMode=='cards' then db.miniMode='auto' end end
  mini.mode=mini.mode or db.miniMode or 'auto'
  for _,md in ipairs(MODES) do if md[1]==mini.mode then modeB.label:SetText(md[2]); iconize(modeB,md[3]) end end
  local c=C.faint; modeB.chev:SetVertexColor(c[1],c[2],c[3])
@@ -3169,8 +3190,8 @@ function L.refreshMini()
  mini.bar.target=(mini.bar:GetWidth() or 0)*math.min(1,done/math.max(1,total))
  local c=done>=total and total>0 and C.good or C.sub
  local bonus=L.xpBonus()
- mini.today:SetText('Сегодня '..done..'/'..total..(bonus>1 and ('  +'..math.floor((bonus-1)*100+.5)..'% XP') or '')); mini.today:SetTextColor(c[1],c[2],c[3])
- mini.stats:SetText('ур. '..L.level()..' · '..(db.xp or 0)..' XP · изуч. '..L.learnedCount())
+ mini.today:SetText('Сегодня '..done..' / '..total); mini.today:SetTextColor(c[1],c[2],c[3])
+ L.miniStats(bonus)
  if n==0 then
   miniDir:Hide(); miniSpeak:Hide(); L.layoutMini(100)
   mini.word:SetText('Пока нет слов'); mini.hint:SetText('Зажми '..keyNames[db.key]..' над словом и нажми S'); mini.ex:Hide()
@@ -3242,7 +3263,7 @@ function L.refreshMini()
 end
 function L.miniGrade(ok)
  if not mini.cursor then return end
- grade(mini.cursor,ok); L.feedback(ok,mini.word)
+ mini.grading=true; grade(mini.cursor,ok); mini.grading=false; L.feedback(ok,mini.word)
  mini.cursor=pickNext(mini.cursor); mini.shown=false; mini.q=nil
  L.refreshMini(); if book:IsShown() then refresh() end
 end
@@ -3250,7 +3271,7 @@ end
 function L.miniChoose(value)
  local q=mini.q; if not q or q.answered then return end
  q.answered=value; q.ok=value==q.right
- grade(q.id,q.ok); L.feedback(q.ok,mini.word)
+ mini.grading=true; grade(q.id,q.ok); mini.grading=false; L.feedback(q.ok,mini.word)
  L.refreshMini()
  local function later()
   if mini.q~=q then return end
@@ -3278,15 +3299,23 @@ pinB.tip='Закрепить мини-окно: повторяй слова на
 L.pinB=pinB
 
 -- In flight: offer to review words -----------------------------------------------------
-local flight=panel(300,56); flight:SetFrameStrata('HIGH'); flight:SetPoint('TOP',UIParent,'TOP',0,-170); own[flight]=true
+local flight=panel(400,56); flight:SetFrameStrata('HIGH'); flight:SetPoint('TOP',UIParent,'TOP',0,-170); own[flight]=true
 flight.icon=flight:CreateTexture(nil,'OVERLAY'); flight.icon:SetSize(22,22); flight.icon:SetPoint('LEFT',16,0); flight.icon:SetTexture(ICONS..'plane.tga')
 flight.icon:SetVertexColor(C.accentText[1],C.accentText[2],C.accentText[3])
 flight.text=fontString(flight,12,C.sub); flight.text:SetPoint('LEFT',48,0); flight.text:SetWidth(110)
-local flightGo=button(flight,166,13,122,30,'Повторить',function()
+local flightGo=button(flight,166,13,110,30,'Повторить',function()
  practice.inFlight=true; practice.flightReviews=0
  L.toggleMini(true); flight:Hide()
 end)
 iconize(flightGo,'repeat')
+-- Radio for the flight: hands free, the words and translations are spoken until landing
+local flightRadio=button(flight,282,13,106,30,'Слушать',function()
+ practice.inFlight=true; practice.flightReviews=0
+ mini.flightRadio=mini.mode or db.miniMode or 'auto'; mini.mode='radio'; mini.radioPaused=false
+ L.toggleMini(true); flight:Hide(); L.radioStart()
+end)
+iconize(flightRadio,'radio')
+flightRadio.tip='Радио: слово звучит, потом его перевод, и так до посадки'
 local function onTaxi() return UnitOnTaxi and UnitOnTaxi('player') end
 local watcher=CreateFrame('Frame')
 watcher:RegisterEvent('PLAYER_CONTROL_LOST'); watcher:RegisterEvent('PLAYER_CONTROL_GAINED'); watcher:RegisterEvent('PLAYER_ENTERING_WORLD')
@@ -3296,6 +3325,11 @@ watcher:SetScript('OnEvent',function(_,event)
   -- the taxi starts a moment after control is lost: look again shortly
   if event=='PLAYER_CONTROL_LOST' then C_Timer.After(1.5,function() if onTaxi() then watcher:GetScript('OnEvent')(watcher,'TAXI_STARTED') end end) return end
   flight:Hide(); practice.inFlight=false
+  -- landed: the radio started for the flight stops, the mini window goes back to its mode
+  if mini.flightRadio then
+   mini.mode=mini.flightRadio; mini.flightRadio=nil; mini.radioToken=(mini.radioToken or 0)+1
+   if mini:IsShown() then L.refreshMini() end
+  end
   return
  end
  if #db.words==0 or db.flightPrompt==false then return end
@@ -3562,7 +3596,7 @@ refresh=function()
    local p=db.words[q.id]
    qWord:SetText(shown(p,'ask'))
   if db.ipa~='off' then local _,_,from,to,a,t=sides(p); practice.ipa:SetText((from~=2 and L.ipa_for(a,from)) or (practice.shown and to~=2 and L.ipa_for(t,to)) or '') end
-   qInfo:SetText(mode=='test' and 'Выбери перевод' or '')
+   qInfo:SetText('')
    qContext:SetText(practice.reverse and '' or contextLine(p))
    if mode=='test' then
     for k=1,4 do
@@ -3624,6 +3658,22 @@ refresh=function()
  book:SetScale(scale); card:SetScale(scale)
 end
 L.refresh=refresh
+-- The book and the mini window show the same dictionary: an answer in one updates the other.
+-- Run a moment later, after the window that graded has moved on by itself.
+function L.syncWindows(i,fromMini)
+ C_Timer.After(0,function()
+  if fromMini then
+   local q=practice.question
+   if q and q.id==i and not q.answered then practice.question=nil; if practice.auto then L.autoNext() end end
+   if practice.cursor==i and not practice.shown then practice.cursor=pickNext(i) or practice.cursor end
+   if book:IsShown() then refresh() end
+  elseif L.mini:IsShown() then
+   local m=L.mini
+   if m.cursor==i and not (m.q and m.q.answered) and not (m.tq and m.tq.answered) then m.cursor=pickNext(i); m.q=nil; m.tq=nil; m.shown=false end
+   L.refreshMini()
+  end
+ end)
+end
 for _,b in ipairs(buttons) do own[b]=true end
 for _,p in ipairs(pages) do own[p]=true end
 
@@ -4381,10 +4431,13 @@ function L.updateGoalRing()
 end
 function L.headerLine(from,to)
  local done,goal=L.goalProgress()
- local g=goal>0 and ((done>=goal and '|cff3ddc80' or '')..'сегодня '..done..' из '..goal..(done>=goal and '|r' or '')) or ('сегодня '..done)
- local st=(db.stats.streak or 0)>1 and ('   серия '..db.stats.streak..' дн.') or ''
- local lv=L.level()
- return from..' → '..to..'   '..g..st..'   изучено '..L.learnedCount()..' из '..#db.words..'   ур. '..lv..' · '..(db.xp or 0)..' XP'
+ local hi=done>=goal and goal>0 and '3ddc80' or 'cfe0ff'
+ local g=goal>0 and ('|cff'..hi..done..' / '..goal..'|r сегодня') or ('|cffcfe0ff'..done..'|r сегодня')
+ local parts={from..' → '..to,g}
+ if (db.stats.streak or 0)>1 then parts[#parts+1]='серия '..db.stats.streak..' дн.' end
+ parts[#parts+1]='ур. '..L.level()..', '..(db.xp or 0)..' XP'
+ if #db.words>0 then parts[#parts+1]='выучено '..L.learnedCount()..' / '..#db.words end
+ return table.concat(parts,'  ·  ')
 end
 function L.goalCheck()
  local done,goal=L.goalProgress()
