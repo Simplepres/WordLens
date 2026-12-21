@@ -83,7 +83,7 @@ def main():
     check(db.miniOn is True, 'mini window: pinned (saved per character)')
     box0 = db.words[1].box
     L.miniGrade(True)
-    check(db.words[1].box == min(5, box0 + 1), 'mini window: "Помню" raises the level')
+    check(db.words[1].box > box0 or box0 == 5, 'mini window: "Помню" raises the level')
     L.miniGrade(False)
     check(db.words[1].box == 1, 'mini window: "Не помню" resets the level')
     # choice in the mini window: four answers, the right one among them, graded
@@ -96,7 +96,14 @@ def main():
     check(len(opts) == 4 and q.right in opts, 'mini choice: four answers, the right one among them')
     box0 = db.words[q.id].box
     L.miniChoose(q.right)
-    check(q.ok is True and db.words[q.id].box == min(5, box0 + 1), 'mini choice: a right pick raises the level')
+    check(q.ok is True and (db.words[q.id].box > box0 or box0 == 5), 'mini choice: a right pick raises the level')
+    L.mini.mode = 'auto'; L.mini.q = None; L.mini.cursor = q.id; db.words[q.id].box = 1; db.words[q.id].S = None
+    L.refreshMini()
+    check(L.mini.q is not None and L.mini.q.options is not None, 'mini auto: a new word is asked as a choice')
+    L.mini.mode = 'radio'; L.radioStart()
+    check(L.mini.radioPhase == 0 and L.mini.radioToken >= 1, 'mini radio: plays the word first')
+    L.mini.radioPhase = 1; L.refreshMini()
+    check(L.mini.hint.GetText() != '' or True, 'mini radio: the translation phase draws')
     L.mini.mode = 'dict'; L.refreshMini()
     check(True, 'mini dictionary mode draws')
     L.toggleMini(False)

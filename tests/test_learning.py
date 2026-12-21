@@ -53,17 +53,30 @@ def main():
                 return r
         raise AssertionError(word)
 
-    # intervals: 1 day, 3 days, then ease x interval; a miss brings it back in 10 minutes
+    # FSRS: answered on time, the interval grows each time; a miss: back in 10 minutes, harder word
     db.goal = 0
     L.save(lua.table(row=find('target'), **{'from': 1, 'to': 2}))
     w = db.words[1]
     ivls = []
     for _ in range(4):
         L.grade(1, True); ivls.append(w.ivl)
-    check(ivls[:2] == [1, 3] and ivls[2] > 3 and ivls[3] > ivls[2], f'right answers stretch the interval: {ivls}')
-    check(w.box == 5 and abs(w.ease - 2.7) < 1e-9, f'level follows the interval (5), ease grows ({w.ease:.2f})')
+        w.last = w.last - w.ivl * 86400  # as if the next review came on its day
+    check(ivls[0] >= 3 and all(b > a for a, b in zip(ivls, ivls[1:])), f'FSRS: intervals grow when remembered on time {ivls}')
+    check(w.box == 5, f'level follows the interval (5 at {ivls[-1]} days)')
+    d0 = w.D
     L.grade(1, False)
-    check(w.ivl == 0 and w.box == 1 and abs(w.due - _t.time() - 600) < 5 and abs(w.ease - 2.5) < 1e-9, 'a miss: back in 10 minutes, level 1, ease drops')
+    check(w.ivl == 0 and w.box == 1 and abs(w.due - _t.time() - 600) < 5 and w.D > d0, 'a miss: back in 10 minutes, level 1, the word gets harder')
+    same = w.S; L.grade(1, True)
+    check(abs(w.S - same) < 1e-9, 'FSRS: a review on the same day does not stretch the memory')
+    db.retention = 0.95
+    w2 = lua.table(); L.fsrsReview(w2, True, _t.time()); hi = L.fsrsReview(w2, True, w2.last + 10 * 86400)
+    db.retention = 0.85
+    w3 = lua.table(); L.fsrsReview(w3, True, _t.time()); lo = L.fsrsReview(w3, True, w3.last + 10 * 86400)
+    db.retention = 0.9
+    check(hi < lo, f'higher retention target -> shorter intervals ({hi} < {lo})')
+    old = lua.table(ivl=20, ease=2.5, due=_t.time() + 86400)
+    L.fsrsReview(old, True, _t.time())
+    check(old.S >= 20, 'an old-style word keeps its interval as stability')
 
     # cloze: the word left out of its sentence, four choices, graded
     w.context = 'Select a target before you cast the spell.'
@@ -156,6 +169,7 @@ def main():
     items = [L.lastListItems[i].p for i in range(1, len(L.lastListItems) + 1)]
     check(len(items) == 1 and items[0].row.split('\t')[0].lower() == 'spell', 'dictionary: search finds "spell" by "spe"')
     lst.search.GetText = lua.eval("function() return '' end")
+    db.words[1].box = 5  # one learned word for the filter
     lst.filter = 'done'
     L.drawList(len(db.words))
     done = [L.lastListItems[i].p.box for i in range(1, len(L.lastListItems) + 1)]
@@ -209,7 +223,7 @@ def main():
     check(db.xp == 12, f'XP: right +10, miss +2 ({db.xp})')
     lv = L.level(100)
     check(lv[0] == 2 if isinstance(lv, tuple) else lv == 2, 'level 2 at 100 XP')
-    w = db.words[1]; w.learned = None; w.ivl = 21; w.ease = 2.5; xp0 = db.xp
+    w = db.words[1]; w.learned = None; w.S = 25; w.D = 5; w.last = _t.time() - 25 * 86400; xp0 = db.xp
     L.grade(1, True)
     check(w.learned is True and db.xp == xp0 + 25 and 'Слово выучено' in toasted(), 'a word reaching level 5: learned, +25 XP, a toast')
     check(L.learnedCount() >= 1, f'learned words counted ({L.learnedCount()})')
@@ -297,6 +311,23 @@ def main():
     check(acc.words[1].box == 4 and acc.words[1].ivl == 8, 'merge: the same word keeps the better progress')
     check(acc.xp == 140 and acc.stats.streak == 3, 'merge: XP adds up, the longer streak stays')
     check(acc.goal == 20, "merge: the first character's settings come along")
+    # auto mode picks the exercise by how well the word is known
+    am = lambda **kw: L.autoMode(lua.table(row='a\tA\t', **{'from': 1, 'to': 2}, **kw))
+    check(am(box=1) == 'test', 'auto: a new word starts with a choice of four')
+    check(am(box=3, S=5) == 'cards', 'auto: a word half known is a card')
+    check(am(box=5, S=40) == 'type', 'auto: a known word is typed')
+    check(am(box=5, S=40, lapses=5) == 'test', 'auto: a hard word goes back to the choice')
+    # streak freezes: a missed day eats a freeze instead of the streak
+    day = lambda n: lua.eval(f"date('%Y-%m-%d', time() - {n} * 86400)")
+    s = lua.table(day=day(2), streak=5); db.freezes = 1
+    L.rollDay(s)
+    check(s.streak == 6 and db.freezes == 0, 'a freeze keeps the streak over a missed day')
+    s = lua.table(day=day(2), streak=5)
+    L.rollDay(s)
+    check(s.streak == 1, 'without a freeze the streak starts over')
+    s = lua.table(day=day(1), streak=6); db.freezes = 0
+    L.rollDay(s)
+    check(s.streak == 7 and db.freezes == 1, 'seven days in a row earn a freeze')
     print(f'{passed} learning checks passed')
 
 

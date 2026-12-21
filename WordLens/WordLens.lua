@@ -1777,33 +1777,75 @@ local function remember(p)
  end
 end
 L.remember=remember
+-- FSRS (Free Spaced Repetition Scheduler, as in Anki 23.10+), version 4.5 with its default
+-- weights. Each word has a stability S (days until recall drops to 90%) and a difficulty D (1-10).
+-- The next review comes when recall would fall to the retention you chose (default 90%):
+-- fewer reviews than SM-2 for the same memory. Two answers here: remembered (Good) or not (Again).
+do
+ local FW={0.4872,1.4003,3.7145,13.8206,5.1618,1.2298,0.8975,0.031,1.6474,0.1367,1.0461,2.1072,0.0793,0.3246,1.587,0.2272,2.8755}
+ local DECAY,FACTOR=-0.5,19/81
+ local function clampD(d) return math.max(1,math.min(10,d)) end
+ local function D0(g) return clampD(FW[5]-math.exp(FW[6]*(g-1))+1) end
+ function L.recall(w,now)
+  if not w.S then return nil end
+  local t=math.max(0,((now or time())-(w.last or now or time()))/DAY)
+  return (1+FACTOR*t/w.S)^DECAY
+ end
+ function L.fsrsReview(w,ok,now)
+  local G=ok and 3 or 1
+  if not w.S and (w.ivl or 0)>0 then
+   -- a word scheduled by the old intervals: carry its interval over as stability
+   w.S=w.ivl; w.D=clampD(11-((w.ease or 2.5)-1.3)*5); w.last=(w.due or now)-w.ivl*DAY
+  end
+  if not w.S then
+   w.S=FW[G]; w.D=D0(G)
+  else
+   local R=L.recall(w,now)
+   if ok then
+    w.S=w.S*(math.exp(FW[9])*(11-w.D)*w.S^(-FW[10])*(math.exp(FW[11]*(1-R))-1)+1)
+   else
+    w.S=math.min(w.S,FW[12]*w.D^(-FW[13])*((w.S+1)^FW[14]-1)*math.exp(FW[15]*(1-R)))
+   end
+   w.D=clampD(FW[8]*D0(4)+(1-FW[8])*(w.D-FW[7]*(G-3)))
+  end
+  w.last=now
+  local r=db.retention or .9
+  return ok and math.max(1,math.floor(w.S/FACTOR*(r^(1/DECAY)-1)+.5)) or 0
+ end
+end
+-- A new day of practice: the streak goes on from yesterday; a missed day can be covered by a
+-- freeze (one is earned every 7 days of the streak, two at most), otherwise it starts again.
+function L.rollDay(s)
+ local d=today()
+ if s.day==d then return end
+ local y=date('%Y-%m-%d',time()-DAY)
+ local y2=date('%Y-%m-%d',time()-2*DAY)
+ if s.day==y then s.streak=(s.streak or 0)+1
+ elseif s.day==y2 and (db.freezes or 0)>0 and (s.streak or 0)>0 then
+  db.freezes=db.freezes-1; s.streak=(s.streak or 0)+1
+  if L.toast then L.toast.show('Заморозка сохранила серию','Вчера без повторений, но серия идёт: '..s.streak..' дн. Осталось заморозок: '..db.freezes,'flame') end
+ else s.streak=1 end
+ if s.streak>0 and s.streak%7==0 and (db.freezes or 0)<2 then
+  db.freezes=(db.freezes or 0)+1
+  if L.toast then L.toast.show('Новая заморозка','7 дней подряд! Пропустишь день — серия не сгорит.','sparkles') end
+ end
+ s.day=d; s.today=0
+end
 local function grade(i,ok)
  local w=db.words[i]; if not w then return end
  w.seen=today()
- -- intervals like Anki (SM-2, simplified): each word has its own ease; easy words go
- -- out to weeks, a miss brings it back in ten minutes and makes it come more often
- local ease=w.ease or 2.5
- local ivl=w.ivl or ({0,1,3,7,21})[math.min(5,w.box or 1)]
- if ok then
-  ivl=(ivl<1 and 1) or (ivl<3 and 3) or math.floor(ivl*ease+.5)
-  ease=math.min(3.0,ease+.05)
- else
-  ivl=0; ease=math.max(1.3,ease-.2)
- end
- w.ivl,w.ease=ivl,ease
+ L.statusVer=(L.statusVer or 0)+1
+ local ivl=L.fsrsReview(w,ok,time())
+ w.ivl=ivl
  -- the level (1-5) follows the interval: dots, achievements and the list use it
  w.box=(ivl<1 and 1) or (ivl<3 and 2) or (ivl<7 and 3) or (ivl<21 and 4) or 5
  -- first time at level 5: the word is learned (a bonus and a toast)
  if w.box>=5 and not w.learned then w.learned=true; if L.wordLearned then L.wordLearned(w) end end
  w.due=time()+(ivl<1 and 600 or ivl*DAY)
- if ok then w.right=(w.right or 0)+1 else w.wrong=(w.wrong or 0)+1 end
+ if ok then w.right=(w.right or 0)+1 else w.wrong=(w.wrong or 0)+1; w.lapses=(w.lapses or 0)+1 end
  -- today's count and the streak of days in a row with practice
  local s=db.stats
- local d=today()
- if s.day~=d then
-  s.streak=(s.day==date('%Y-%m-%d',time()-DAY)) and (s.streak or 0)+1 or 1
-  s.day=d; s.today=0
- end
+ L.rollDay(s)
  s.today=(s.today or 0)+1
  if L.goalCheck then L.goalCheck() end
 end
@@ -1898,7 +1940,10 @@ local pageText=fontString(list,12,C.faint,'CENTER'); pageText:SetPoint('TOPLEFT'
 -- Practice page: cards, a 4-choice test and typing the answer
 practice.mode='cards'; practice.cursor=1; practice.shown=false; practice.score={0,0}; practice.reverse=false
 local modeW=(W-40-24)/5
-local function setMode(m) practice.mode=m; practice.question=nil; refresh() end
+local function setMode(m)
+ if m=='auto' then practice.auto=true; L.autoNext() else practice.auto=false; practice.mode=m end
+ practice.question=nil; refresh()
+end
 local modeCards=button(practice,20,100,modeW,28,'Карточки',function() setMode('cards') end)
 local modeTest=button(practice,20+(modeW+6),100,modeW,28,'Выбор',function() setMode('test') end)
 local modeType=button(practice,20+(modeW+6)*2,100,modeW,28,'Впиши',function() setMode('type') end)
@@ -1945,8 +1990,8 @@ end
 cardButtons.prev=button(practice,W/2-84,(H-80)-146,48,32,'<',function() practice.cursor=(practice.cursor-2)%#db.words+1; practice.shown=false; refresh() end)
 cardButtons.flip=button(practice,W/2-36,(H-80)-146,72,32,'',function() practice.shown=not practice.shown; refresh() end)
 cardButtons.next=button(practice,W/2+36,(H-80)-146,48,32,'>',function() practice.cursor=practice.cursor%#db.words+1; practice.shown=false; refresh() end)
-cardButtons.no=button(practice,20,(H-80)-98,(W-50)/2,40,'Не помню',function() grade(practice.cursor,false); L.feedback(false,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; refresh() end)
-cardButtons.yes=button(practice,30+(W-50)/2,(H-80)-98,(W-50)/2,40,'Помню',function() grade(practice.cursor,true); L.feedback(true,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; refresh() end)
+cardButtons.no=button(practice,20,(H-80)-98,(W-50)/2,40,'Не помню',function() grade(practice.cursor,false); L.feedback(false,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; if practice.auto then L.autoNext() end; refresh() end)
+cardButtons.yes=button(practice,30+(W-50)/2,(H-80)-98,(W-50)/2,40,'Помню',function() grade(practice.cursor,true); L.feedback(true,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; if practice.auto then L.autoNext() end; refresh() end)
 local function randomWord(lang,avoid)
  for _=1,60 do
   local v=split(L.rows[math.random(#L.rows)])
@@ -2092,7 +2137,8 @@ local function newQuestion()
  if practice.mode=='gender' then return newGenderQuestion() end
  if practice.mode=='verbs' then return newVerbQuestion() end
  if practice.mode=='cloze' then return L.newClozeQuestion() end
- local i=pickNext(practice.question and practice.question.id); if not i then practice.question=nil return end
+ local i=type(practice.forceId)=='number' and practice.forceId or pickNext(practice.question and practice.question.id); practice.forceId=nil
+ if not i or not db.words[i] then practice.question=nil return end
  local p=db.words[i]
  local _,right,_,toLang=sides(p)
  local opts,avoid={right},{[fold(right)]=true}
@@ -2124,8 +2170,8 @@ local function answer(text)
   st.due=time()+INTERVAL[st.box]
   if q.ok then st.right=(st.right or 0)+1 else st.wrong=(st.wrong or 0)+1 end
   db.verbSRS[q.inf]=st
-  local s=db.stats; local d=today()
-  if s.day~=d then s.streak=(s.day==date('%Y-%m-%d',time()-DAY)) and (s.streak or 0)+1 or 1; s.day=d; s.today=0 end
+  local s=db.stats
+  L.rollDay(s)
   s.today=(s.today or 0)+1
   if L.goalCheck then L.goalCheck() end
  elseif practice.mode=='gender' and q.word then
@@ -2137,8 +2183,8 @@ local function answer(text)
   db.genderSRS[k]=st
   if q.id then grade(q.id,q.ok)
   else
-   local s=db.stats; local d=today()
-   if s.day~=d then s.streak=(s.day==date('%Y-%m-%d',time()-DAY)) and (s.streak or 0)+1 or 1; s.day=d; s.today=0 end
+   local s=db.stats
+   L.rollDay(s)
    s.today=(s.today or 0)+1
    if L.goalCheck then L.goalCheck() end
   end
@@ -2155,7 +2201,7 @@ local function answer(text)
  if practice.mode~='type' then
   local mode=practice.mode
   C_Timer.After(q.ok and .9 or 1.8,function()
-   if practice.question==q and practice.mode==mode then newQuestion(); refresh() end
+   if practice.question==q and practice.mode==mode then if practice.auto then L.autoNext() end; newQuestion(); refresh() end
   end)
  end
 end
@@ -2169,7 +2215,7 @@ control(input)
 input.fill:color(.055,.065,.10,1); input.edge:color(C.accent[1],C.accent[2],C.accent[3],.6)
 input:SetTextColor(C.text[1],C.text[2],C.text[3])
 input:SetScript('OnEnterPressed',function(self)
- if practice.question and practice.question.answered then newQuestion(); self:SetText(''); refresh() else answer(self:GetText()) end
+ if practice.question and practice.question.answered then if practice.auto then L.autoNext() end; newQuestion(); self:SetText(''); refresh() else answer(self:GetText()) end
 end)
 input:SetScript('OnEscapePressed',function(self) self:ClearFocus() end)
 testButtons.input=input
@@ -2182,7 +2228,7 @@ do
  input.pill=nineSlice(input,'Fill.tga',64,16,0,'BACKGROUND',-6)
  input.ring=nineSlice(input,'Line.tga',64,16,0,'BORDER',-6)
  input.hint=fontString(input,15,C.faint,'CENTER'); input.hint:SetPoint('LEFT',20,0); input.hint:SetPoint('RIGHT',-54,0); input.hint:SetText('Впиши перевод')
- input.go=button(practice,0,0,36,36,'',function() local e=input; if practice.question and practice.question.answered then newQuestion(); e:SetText(''); refresh(); e:SetFocus() else answer(e:GetText()) end end)
+ input.go=button(practice,0,0,36,36,'',function() local e=input; if practice.question and practice.question.answered then if practice.auto then L.autoNext() end; newQuestion(); e:SetText(''); refresh(); e:SetFocus() else answer(e:GetText()) end end)
  input.go:SetParent(input); input.go:ClearAllPoints(); input.go:SetPoint('RIGHT',-5,0); input.go:SetFrameLevel(input:GetFrameLevel()+2)
  input.go.tip='Проверить (Enter)'
  function L.paintInput()
@@ -2233,7 +2279,10 @@ settings.autoB=setting(30+(W-50)/2,208,(W-50)/2,28,function() db.autoSave=({off=
 settings.setupB=button(settings,W-170,94,150,22,'Пройти настройку',function() book:Hide(); L.onboarding() end); settings.setupB.kind='ghost'
 settings.setupB.label:SetFont(FONT_MEDIUM,11,''); settings.setupB.tip='Языки, клавиша, цель на день и окна — по шагам'
 settings.goalB=setting(20,242,(W-50)/2,28,function() db.goal=({[5]=10,[10]=20,[20]=30,[30]=0,[0]=5})[db.goal or 10] or 10; L.updateGoalRing(); change() end,'Сколько повторений в день. Кольцо вокруг значка у миникарты заполняется до цели.')
-settings.voiceB=setting(30+(W-50)/2,242,(W-50)/2,28,function() if L.canSpeak() then local src=sourceLang(); L.speak(({'Hello, adventurer!','Привет, путник!','Bonjour, aventurier !'})[src],src) end end,'Проверить озвучку слов (встроенный синтез речи игры).')
+settings.voiceB=setting(30+(W-50)/2,242,(W-50)/2,28,function() db.retention=({[.85]=.9,[.9]=.95,[.95]=.85})[db.retention or .9] or .9; change() end,'Сколько слов ты хочешь помнить. 90% — как в Anki по умолчанию; 95% — больше повторений, 85% — меньше.')
+-- the voice test: a small speaker next to the group's title
+settings.voiceTest=button(settings,110,186,26,22,'',function() if L.canSpeak() then local src=sourceLang(); L.speak(({'Hello, adventurer!','Привет, путник!','Bonjour, aventurier !'})[src],src) end end)
+settings.voiceTest.kind='ghost'; settings.voiceTest.tip='Проверить голос (встроенная озвучка игры)'
 local toggles={}
 for i,opt in ipairs({{'pin','Закреплять подсказку, пока клавиша активна'},{'questWords','Предлагать слова из текста задания'},{'toggleKey','Переключатель клавиши (нажать вместо удержания)'},{'highlight','Подсвечивать переводимый текст'},{'word','Слова и фразы внутри текста'},{'everywhere','Искать текст во всех окнах (Polestar и др.)'},{'original','Показывать оригинал'},{'genderHint','Подсказка правила рода (-tion, -ment…)'},{'verbInfo','Спряжение глаголов на карточке'},{'variants','Другие значения'},{'examples','Примеры из игры'},{'save','Кнопка "+" и клавиша S на подсказке'}}) do
  local k=opt[1]
@@ -2282,6 +2331,7 @@ local function iconize(b,name,only)
  paintButton(b)
 end
 L.iconize=iconize
+iconize(settings.voiceTest,'speak',true)
 iconize(closeB,'close',true)
 for i,name in ipairs({'book','practice','dialogs'}) do iconize(tabs[i],name) end
 iconize(modeCards,'cards'); iconize(modeTest,'choice'); iconize(modeType,'type'); iconize(modeGender,'gender'); iconize(practice.modeVerbs,'lang')
@@ -2317,10 +2367,12 @@ segmented(book,20,62,W-40,34,{tabs[1],tabs[2],tabs[3]})
 -- settings: a gear in the header instead of a fourth tab
 tabs[4]:ClearAllPoints(); tabs[4]:SetPoint('TOPLEFT',W-116,-16); tabs[4]:SetSize(28,28); tabs[4].tip='Настройки'; tabs[4].kind='ghost'; iconize(tabs[4],'settings',true)
 local modeCloze=button(practice,0,0,10,10,'Пропуск',function() setMode('cloze') end); iconize(modeCloze,'cloze')
+local modeAuto=button(practice,0,0,10,10,'Авто',function() setMode('auto') end); iconize(modeAuto,'auto')
+modeAuto.tip='Авто: упражнение по уровню слова — новое узнаёшь, знакомое вспоминаешь, почти выученное пишешь сам'; practice.modeAuto=modeAuto
 modeCloze.tip='Пропуск: вставь слово в предложение из игры'; practice.modeCloze=modeCloze
 modeCards.label:SetText('Карты'); modeGender.label:SetText('Род'); practice.modeVerbs.label:SetText('Глаголы')
 modeCards.tip='Карточки: вспомни перевод'; modeTest.tip='Выбор из 4 вариантов'; modeType.tip='Впиши перевод'
-for _,b in ipairs({modeCards,modeTest,modeType,modeCloze,modeGender,practice.modeVerbs}) do b.label:SetFont(FONT_MEDIUM,12,'') end
+for _,b in ipairs({modeAuto,modeCards,modeTest,modeType,modeCloze,modeGender,practice.modeVerbs}) do b.label:SetFont(FONT_MEDIUM,12,'') end
 -- Dictionary page: switch (my words / recent), search, filter, rows with level dots
 do
  list.kindSeg=segmented(list,20,104,W-40,32,{mineB,recentB})
@@ -2442,7 +2494,7 @@ end
 dotRow:SetScript('OnEnter',function(f) if f.tip then GameTooltip:SetOwner(f,'ANCHOR_TOP'); GameTooltip:SetText(f.tip,1,1,1,1,true); GameTooltip:Show() end end)
 dotRow:SetScript('OnLeave',function() GameTooltip:Hide() end)
 L.dotRow=dotRow
-practice.modeSeg=segmented(practice,20,104,W-40,32,{modeCards,modeTest,modeType,modeCloze,modeGender,practice.modeVerbs})
+practice.modeSeg=segmented(practice,20,104,W-40,32,{modeAuto,modeCards,modeTest,modeType,modeCloze,modeGender,practice.modeVerbs})
 -- practice page helpers (kept out of refresh: Lua allows it only 60 upvalues)
 function L.frModes()
  -- French modes only for someone who uses French
@@ -2450,10 +2502,11 @@ function L.frModes()
  if not fr then for _,w in ipairs(db.words) do if w.from==3 or w.to==3 then fr=true break end end end
  if practice.frShown~=fr then
   practice.frShown=fr
-  practice.modeSeg.layout(fr and {modeCards,modeTest,modeType,practice.modeCloze,modeGender,practice.modeVerbs} or {modeCards,modeTest,modeType,practice.modeCloze})
+  practice.modeSeg.layout(fr and {practice.modeAuto,modeCards,modeTest,modeType,practice.modeCloze,modeGender,practice.modeVerbs} or {practice.modeAuto,modeCards,modeTest,modeType,practice.modeCloze})
  end
  if not fr and (practice.mode=='gender' or practice.mode=='verbs') then practice.mode='cards'; practice.question=nil end
- setOn(practice.modeCloze,practice.mode=='cloze')
+ if practice.auto==nil then practice.auto=true; L.autoNext() end -- the book starts in auto
+ setOn(practice.modeCloze,practice.mode=='cloze' and not practice.auto)
 end
 function L.layoutPractice(mode,n)
  if mode~='cloze' then qContext:SetFont(FONT,13,''); qContext:SetTextColor(C.sub[1],C.sub[2],C.sub[3]) end
@@ -2690,8 +2743,8 @@ mini.fade:SetPoint('BOTTOMLEFT',mini.hero,'BOTTOMLEFT',0,0); mini.fade:SetPoint(
 mini.fade:SetVertexColor(C.panel[1],C.panel[2],C.panel[3],1)
 mini.mode=nil
 -- how to go over the words: a small menu on the mode's name
-local MODES={{'cards','Карты','cards','Помнишь перевод?'},{'test','Выбор','choice','Один из четырёх'},
- {'type','Впиши','type','Напиши перевод'},{'dict','Словарь','book','Просто листай'}}
+local MODES={{'auto','Авто','auto','Сам по уровню слова'},{'cards','Карты','cards','Помнишь перевод?'},{'test','Выбор','choice','Один из четырёх'},
+ {'type','Впиши','type','Напиши перевод'},{'radio','Радио','radio','Слушать по кругу'},{'dict','Словарь','book','Просто листай'}}
 local modeB=button(mini,8,9,100,22,'',function() L.miniMenu() end); modeB.kind='glass'; modeB.label:SetFont(FONT_MEDIUM,11,''); modeB.leftAlign=true
 modeB.chev=modeB:CreateTexture(nil,'OVERLAY'); modeB.chev:SetSize(9,9); modeB.chev:SetPoint('RIGHT',-7,0); modeB.chev:SetTexture(MEDIA..'Icons\\down.tga')
 modeB.tip='Как повторять'
@@ -2699,7 +2752,7 @@ local menu=CreateFrame('Frame',nil,mini); menu:SetFrameStrata('DIALOG'); menu:Se
 menu.fill=nineSlice(menu,'FillSmall.tga',32,8,0,'BACKGROUND',0); menu.shade=nineSlice(menu,'Shadow.tga',64,24,10,'BACKGROUND',-1)
 menu:EnableMouse(true); menu:Hide()
 menu.items={}
-local function setMiniMode(m) db.miniMode=m; mini.mode=m; mini.shown=false; mini.q=nil; mini.tq=nil; menu:Hide(); L.refreshMini() end
+local function setMiniMode(m) db.miniMode=m; mini.mode=m; mini.shown=false; mini.q=nil; mini.tq=nil; menu:Hide(); L.refreshMini(); if m=='radio' then L.radioStart() end end
 for i,md in ipairs(MODES) do
  local b=button(menu,4,4+(i-1)*26,168,24,md[2],function() setMiniMode(md[1]) end)
  b.leftAlign=true; iconize(b,md[3]); b.label:SetFont(FONT_MEDIUM,12,''); b.label:SetWidth(70)
@@ -2787,7 +2840,35 @@ local miniNo=button(mini,14,BY,half,BH,'Не помню',function() L.miniGrade(
 local miniYes=button(mini,20+half,BY,half,BH,'Помню',function() L.miniGrade(true) end); miniYes.kind='good'; iconize(miniYes,'yes')
 local miniPrev=button(mini,14,BY,half,BH,'Назад',function() mini.cursor=(mini.cursor-2)%#db.words+1; L.refreshMini() end); iconize(miniPrev,'prev')
 local miniNext=button(mini,20+half,BY,half,BH,'Дальше',function() mini.cursor=mini.cursor%#db.words+1; L.refreshMini() end); iconize(miniNext,'next')
-for _,b in ipairs({miniNo,miniYes,miniPrev,miniNext}) do b.label:SetFont(FONT_MEDIUM,12,'') end
+mini.radioToken=0; mini.radioPhase=0; mini.radioPaused=false
+local miniPlay=button(mini,14,BY,half,BH,'Пауза',function() mini.radioPaused=not mini.radioPaused; L.refreshMini() end); iconize(miniPlay,'pause')
+local radioNext=button(mini,20+half,BY,half,BH,'Дальше',function() mini.cursor=pickNext(mini.cursor); L.radioStart() end); iconize(radioNext,'next')
+for _,b in ipairs({miniNo,miniYes,miniPrev,miniNext,miniPlay,radioNext}) do b.label:SetFont(FONT_MEDIUM,12,'') end
+-- Radio: the word is said, a pause, the translation is said, the next word; no grading
+function L.radioStart()
+ mini.radioToken=(mini.radioToken or 0)+1
+ local tok=mini.radioToken
+ mini.radioPhase=0
+ if not mini.cursor or not db.words[mini.cursor] then mini.cursor=pickNext() end
+ local p=mini.cursor and db.words[mini.cursor]
+ L.refreshMini()
+ if not p then return end
+ local _,_,from,to,a,t=sides(p)
+ L.speak(a,from)
+ local function wait(sec,fn)
+  local passed=0
+  local function tick()
+   if mini.radioToken~=tok or mini.mode~='radio' or not mini:IsShown() then return end
+   if not mini.radioPaused then passed=passed+.5 end
+   if passed>=sec then fn() else C_Timer.After(.5,tick) end
+  end
+  C_Timer.After(.5,tick)
+ end
+ wait(2.5,function()
+  mini.radioPhase=1; L.speak(t,to); L.refreshMini()
+  wait(4,function() mini.cursor=pickNext(mini.cursor); L.radioStart() end)
+ end)
+end
 local miniOpts={}
 for k=1,4 do
  local col,row=(k-1)%2,math.floor((k-1)/2)
@@ -2879,9 +2960,10 @@ mini.ex.src=fontString(mini.ex,11,C.text); mini.ex.src:SetPoint('TOPLEFT',20,-8)
 mini.ex.tr=fontString(mini.ex,11,C.sub); mini.ex.tr:SetPoint('TOPLEFT',mini.ex.src,'BOTTOMLEFT',0,-4); mini.ex.tr:SetWidth(MW-28-30); mini.ex.tr:SetSpacing(2)
 mini.ex:Hide()
 -- show it (or not) under y and return the window height
-local function finish(y,p,on)
+local function finish(y,p,on,clueOnly)
  local src,tr
  if on then src,tr=L.usage(p) end
+ if clueOnly and src then tr='|cffffbd40Трудное слово: вспомни по примеру|r' end
  if not src then mini.ex:Hide(); return y+10 end
  local W=db.miniW or MW
  mini.ex.src:SetWidth(W-58); mini.ex.tr:SetWidth(W-58)
@@ -3049,11 +3131,12 @@ function L.layoutMini(h0,exY)
  local function put(b,x,y,w,h) b:ClearAllPoints(); b:SetPoint('TOPLEFT',x,-(y+e2)); b:SetSize(w,h); L.paint(b) end
  put(miniNo,14,BY,half,BH); put(miniYes,20+half,BY,half,BH)
  put(miniPrev,14,BY,half,BH); put(miniNext,20+half,BY,half,BH)
+ put(miniPlay,14,BY,half,BH); put(radioNext,20+half,BY,half,BH)
  for k=1,4 do local col,row=(k-1)%2,math.floor((k-1)/2); put(miniOpts[k],14+col*(half+6),BY+row*(BH+5),half,BH) end
  mi:ClearAllPoints(); mi:SetPoint('TOPLEFT',14,-(BY+e2)); mi:SetWidth(W-28)
  if exY then mini.ex:ClearAllPoints(); mini.ex:SetPoint('TOPLEFT',14,-(exY+e2)); mini.ex:SetWidth(W-28) end
 end
-local function hideAll() for _,b in ipairs({miniNo,miniYes,miniPrev,miniNext,miniOpts[1],miniOpts[2],miniOpts[3],miniOpts[4]}) do b:Hide() end; rv:Hide(); mi:Hide() end
+local function hideAll() for _,b in ipairs({miniNo,miniYes,miniPrev,miniNext,miniPlay,radioNext,miniOpts[1],miniOpts[2],miniOpts[3],miniOpts[4]}) do b:Hide() end; rv:Hide(); mi:Hide() end
 -- four answers: the right one and three from your other words (or the lexicon)
 local function makeChoice(i)
  local _,ans,_,to=sides(db.words[i])
@@ -3075,7 +3158,7 @@ local function makeChoice(i)
 end
 function L.refreshMini()
  if not mini:IsShown() then return end
- mini.mode=mini.mode or db.miniMode or 'cards'
+ mini.mode=mini.mode or db.miniMode or 'auto'
  for _,md in ipairs(MODES) do if md[1]==mini.mode then modeB.label:SetText(md[2]); iconize(modeB,md[3]) end end
  local c=C.faint; modeB.chev:SetVertexColor(c[1],c[2],c[3])
  hideAll()
@@ -3101,7 +3184,16 @@ function L.refreshMini()
  mini.word:SetText(ask)
  miniSpeak:SetShown(L.canSpeak())
  local m=mini.mode
+ if m=='auto' then m=L.autoMode(p); if m=='cloze' then m='type' end end
+ local hard=(p.lapses or 0)>=4
  mini.hint:SetTextColor(C.accentText[1],C.accentText[2],C.accentText[3]); mini.hint:SetText('')
+ if m=='radio' then
+  mini.hint:SetText(mini.radioPhase==1 and ans or '')
+  miniPlay.label:SetText(mini.radioPaused and 'Играть' or 'Пауза'); iconize(miniPlay,mini.radioPaused and 'play' or 'pause')
+  miniPlay:Show(); radioNext:Show()
+  L.layoutMini(finish(BY+BH,p,mini.radioPhase==1))
+  return
+ end
  if m=='dict' then
   mini.hint:SetText(ans)
   miniPrev:Show(); miniNext:Show()
@@ -3142,7 +3234,10 @@ function L.refreshMini()
    rv:SetWidth(rv.text:GetStringWidth()+40); rv:Show(); L.paintReveal()
   end
   miniNo:Show(); miniYes:Show()
-  L.layoutMini(finish(BY+BH,p,mini.shown))
+  if hard and not mini.shown then
+   -- a word missed again and again: its own sentence as a clue, the translation still hidden
+   L.layoutMini(finish(BY+BH,p,true,true))
+  else L.layoutMini(finish(BY+BH,p,mini.shown)) end
  end
 end
 function L.miniGrade(ok)
@@ -3373,7 +3468,9 @@ refresh=function()
  L.drawList(n)
  L.frModes()
  local mode=practice.mode
- setOn(modeCards,mode=='cards'); setOn(modeTest,mode=='test'); setOn(modeType,mode=='type'); setOn(modeGender,mode=='gender'); setOn(practice.modeVerbs,mode=='verbs')
+ local au=practice.auto
+ setOn(modeCards,mode=='cards' and not au); setOn(modeTest,mode=='test' and not au); setOn(modeType,mode=='type' and not au); setOn(modeGender,mode=='gender'); setOn(practice.modeVerbs,mode=='verbs')
+ setOn(practice.modeAuto,au and true or false)
  for _,b in pairs(cardButtons) do b:SetShown(mode=='cards' and n>0) end
  cardButtons.prev:Hide(); cardButtons.next:Hide()
  for _,b in pairs(testButtons) do b:SetShown(false) end
@@ -3442,8 +3539,10 @@ refresh=function()
   local p=db.words[practice.cursor]
   qWord:SetText(shown(p,'ask'))
   if db.ipa~='off' then local _,_,from,to,a,t=sides(p); practice.ipa:SetText((from~=2 and L.ipa_for(a,from)) or (practice.shown and to~=2 and L.ipa_for(t,to)) or '') end
-  qInfo:SetText('')
+  local hardWord=(p.lapses or 0)>=4 and not practice.shown
+  qInfo:SetText(hardWord and '|cffffbd40Трудное слово — вспомни по примеру|r' or '')
   qContext:SetText(practice.reverse and '' or contextLine(p))
+  if hardWord and qContext:GetText()=='' then local src=L.usage(p); qContext:SetText(src or '') end
   if practice.shown then
    local _,_,from,to,a,t=sides(p)
    local more,here=L.otherMeanings(p,t)
@@ -3459,7 +3558,7 @@ refresh=function()
  else
   local q=practice.question
   if not q or not db.words[q.id] then newQuestion(); q=practice.question end
-  if q then
+  if q and db.words[q.id] then
    local p=db.words[q.id]
    qWord:SetText(shown(p,'ask'))
   if db.ipa~='off' then local _,_,from,to,a,t=sides(p); practice.ipa:SetText((from~=2 and L.ipa_for(a,from)) or (practice.shown and to~=2 and L.ipa_for(t,to)) or '') end
@@ -3511,7 +3610,8 @@ refresh=function()
  pages[4].ipaB.label:SetText('Транскр.:  '..(({ru='русскими',en='латиницей',ipa='IPA',off='выкл.'})[db.ipa] or 'русскими'))
  pages[4].autoB.label:SetText('Автосохр.:  '..(({off='выкл.', ['3']='после 3×', ['1']='сразу'})[db.autoSave] or 'выкл.'))
  pages[4].goalB.label:SetText('Цель:  '..((db.goal or 10)>0 and ((db.goal or 10)..' в день') or 'выкл.'))
- pages[4].voiceB.label:SetText(L.canSpeak() and 'Голос:  проверить' or 'Голос:  нет в клиенте')
+ pages[4].voiceB.label:SetText('Помнить:  '..math.floor((db.retention or .9)*100+.5)..'%')
+ pages[4].voiceTest:SetShown(L.canSpeak())
  L.layoutToggles()
  for k,b in pairs(toggles) do
   local on=db[k]
@@ -3659,20 +3759,44 @@ function L.textModel(region,text)
 end
 -- Saved words in the text under the mouse: green marks (1-3 word names too).
 local greenCache={}
+-- What each word of a text is to you (like LingQ's colours): 'learning' (in the dictionary),
+-- 'known' (learned: level 5), 'frequent' (not saved, but you looked it up 3+ times).
+L.statusVer=0
 function L.savedSet(src)
  local n=#db.words
- if greenCache.n==n and greenCache.src==src and greenCache.last==(db.words[n] and db.words[n].row) then return greenCache.set end
+ if greenCache.n==n and greenCache.src==src and greenCache.v==L.statusVer and greenCache.last==(db.words[n] and db.words[n].row) then return greenCache.set end
  -- a word saved from English text is still yours when you read the French client, and back:
  -- the row has every language, so the text's language (game or chosen) is looked up
  local set={}
- for _,p in ipairs(db.words) do
+ for i,p in ipairs(db.words) do
   local v=split(p.row)
+  local st=(p.box or 1)>=5 and 'known' or 'learning'
   for _,lang in ipairs({src,locale}) do
-   if v[lang] and v[lang]~='' and lang~=db.target then set[fold(v[lang])]=true end
+   if v[lang] and v[lang]~='' and lang~=db.target then set[fold(v[lang])]={st,i} end
   end
  end
- greenCache={n=n,src=src,last=db.words[n] and db.words[n].row,set=set}
+ for k,c in pairs(db.seen or {}) do
+  if c>=3 then local w=k:match('^%d+:%d+:(.+)$'); if w and not set[w] then set[w]={'frequent'} end end
+ end
+ greenCache={n=n,src=src,v=L.statusVer,last=db.words[n] and db.words[n].row,set=set}
  return set
+end
+-- an encounter: a saved word seen in a game text (once per text a session); shown on the card
+local metSeen={}
+function L.met(i,region)
+ local w=db.words[i]; if not w then return end
+ local t=region and region.GetText and region:GetText()
+ local key=i..':'..tostring(t and #t or 0)..':'..tostring(t and t:sub(1,40) or '')
+ if metSeen[key] then return end
+ metSeen[key]=true
+ w.met=(w.met or 0)+1
+end
+-- counts of a text for the card: words you learn, learned, often looked up
+function L.textCounts(region)
+ local rects=region and L.greenRects(region,region:GetEffectiveScale()) or {}
+ local c={learning=0,known=0,frequent=0}
+ for _,r in ipairs(rects) do c[r[5]]=(c[r[5]] or 0)+1 end
+ return c
 end
 function L.greenRects(region,scale)
  if not region or not region.GetText or not region:IsVisible() then return end
@@ -3698,11 +3822,11 @@ function L.greenRects(region,scale)
      local piece=line:sub(toks[k][1],toks[last][2]-1)
      local f=fold(piece)
      local hitWord=set[f]
-     if not hitWord and size==1 then local st=stems(fold(piece),locale); if type(st)=='table' then for _,v in ipairs(st) do if set[fold(v)] then hitWord=true break end end end end
+     if not hitWord and size==1 then local st=stems(fold(piece),locale); if type(st)=='table' then for _,v in ipairs(st) do if set[fold(v)] then hitWord=set[fold(v)] break end end end end
      if hitWord then
       local a,b=toks[k][1],toks[last][2]
       local before,after=width(line:sub(1,a-1)),width(line:sub(1,b-1))
-      out[#out+1]={(m.left+shift+before)*scale,lineTop*scale,(after-before)*scale,(m.lineH-m.spacing)*scale}
+      out[#out+1]={(m.left+shift+before)*scale,lineTop*scale,(after-before)*scale,(m.lineH-m.spacing)*scale,hitWord[1],hitWord[2]}
       found=size break
      end
     end
@@ -3887,8 +4011,12 @@ do -- green marks on saved words in the text being read (pinned tooltip, or the 
      f.line=f:CreateTexture(nil,'ARTWORK'); f.line:SetHeight(2); f.line:SetPoint('BOTTOMLEFT',2,0); f.line:SetPoint('BOTTOMRIGHT',-2,0)
      pool[n]=f
     end
-    local c=C.good
-    f.fill:color(c[1],c[2],c[3],.16); f.line:SetColorTexture(c[1],c[2],c[3],.9)
+    -- learning: a blue wash; learned: a thin green line; often looked up, not saved: a thin amber line
+    local st=r[5]
+    local c=(st=='known' and C.good) or (st=='frequent' and C.verb) or C.accent
+    f.fill:color(c[1],c[2],c[3],st=='learning' and .20 or 0); f.line:SetColorTexture(c[1],c[2],c[3],st=='learning' and .9 or .75)
+    f.line:SetHeight(st=='learning' and 2 or 1)
+    if r[6] then L.met(r[6],region) end
     f:ClearAllPoints(); f:SetPoint('TOPLEFT',UIParent,'BOTTOMLEFT',r[1]/s-2,r[2]/s+1); f:SetSize(r[3]/s+4,r[4]/s+3)
     local top=0
     for _,name in ipairs({'GameTooltip','ItemRefTooltip'}) do local t=_G[name]; if t and t:IsShown() then top=math.max(top,t:GetFrameLevel()) end end
@@ -4055,6 +4183,22 @@ L.under=function(region) return tryUnder(region) end
 
 do -- learning extras: cloze from game sentences, quest words, the daily goal, the voice
 -- Cloze: a sentence from the game where you met the word, with the word left out
+function L.autoMode(w)
+ if not w then return 'cards' end
+ local b=w.box or 1
+ if (w.lapses or 0)>=4 then return 'test' end      -- a hard word: recognise it first
+ if not w.S or b<=1 then return 'test' end           -- new: pick it out of four
+ if b<=3 then return 'cards' end                     -- known a little: recall it
+ if w.context and b>=4 and (w.right or 0)%2==1 then return 'cloze' end -- in its sentence
+ return 'type'                                       -- nearly learned: write it yourself
+end
+function L.autoNext()
+ local i=pickNext(practice.cursor) or (#db.words>0 and 1) or nil
+ practice.question=nil; practice.shown=false
+ if not i then practice.mode='cards' return end
+ practice.cursor=i; practice.forceId=i
+ practice.mode=L.autoMode(db.words[i])
+end
 function L.newClozeQuestion()
  local now,cands,due=time(),{},{}
  local last=practice.question and practice.question.id
@@ -4071,6 +4215,7 @@ function L.newClozeQuestion()
  end
  if #cands==0 then practice.question={empty=true,cloze=true} return end
  local pool=#due>0 and due or cands
+ if type(practice.forceId)=='number' then for _,c in ipairs(cands) do if c[1]==practice.forceId then pool={c} end end; practice.forceId=nil end
  local pick=pool[math.random(#pool)]
  for _=1,5 do if #pool==1 or pick[1]~=last then break end; pick=pool[math.random(#pool)] end
  local i,s,e=pick[1],pick[2],pick[3]
@@ -4342,7 +4487,11 @@ local function layout()
  local i=saved(p)
  local seenN=db.seen and db.seen[p.from..':'..p.to..':'..fold(v[p.from])] or 0
  local seenTag=seenN>=2 and (' · смотрел '..seenN..'×') or ''
- hint:SetText((i and ('В словаре · уровень '..(db.words[i].box or 1)) or ('S или "+" — в словарь'))..seenTag)
+ local w=i and db.words[i]
+ local metTag=w and (w.met or 0)>=2 and (' · встречал в игре '..w.met..'×') or ''
+ if w then hint:SetText('В словаре · уровень '..(w.box or 1)..metTag)
+ elseif seenN>=3 then hint:SetText('|cffffbd40Часто встречаешь ('..seenN..'×) — S, чтобы учить|r')
+ else hint:SetText('S или "+" — в словарь'..seenTag) end
  local cw=math.min(340,math.max(210,result:GetStringWidth()+2*pad+(db.save and 34 or 0),db.original and original:GetStringWidth()+2*pad+34 or 0,ph and phonetic:GetStringWidth()+2*pad+34 or 0))
  for _,t in ipairs(exLines) do if t:IsShown() then cw=math.max(cw,math.min(340,t:GetStringWidth()+2*pad)) end end
  card:SetWidth(cw)
