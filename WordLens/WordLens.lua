@@ -2859,7 +2859,7 @@ for _,p in ipairs(pages) do own[p]=true end
 local function saveActive()
  if not active then return end
  local _,new=save(active)
- paintMark(true); C_Timer.After(.6,function() paintMark(false,mark.gender) end)
+ paintMark(true); L.showGreens()
  star.label:SetText('ok')
  hint:SetText(new and '|cff66d68fДобавлено в словарь|r' or 'Уже в словаре')
  refresh()
@@ -2931,10 +2931,117 @@ local function trimTok(s,a,b)
  end
  return a,b
 end
+-- How the game laid out a font string: its lines (wrapped like the game does, spaces kept
+-- exactly: spell texts put two spaces after a full stop), the line pitch and each line's words.
+function L.textModel(region,text)
+ local file,fontSize,flags=region:GetFont()
+ if not file then return end
+ if region.GetTextScale then fontSize=(fontSize or 12)*region:GetTextScale() end
+ ruler:SetFont(file,fontSize or 12,flags or '')
+ local left,right,top,bottom=region:GetLeft(),region:GetRight(),region:GetTop(),region:GetBottom()
+ if not (left and right and top and bottom) then return end
+ local w=region:GetWidth()
+ if not w or w<=0 then w=right-left end
+ -- the text block can be shorter than the region (quest panels): find where it really is
+ local sh=region.GetStringHeight and region:GetStringHeight()
+ if type(sh)=='number' and sh>0 and sh<(top-bottom)-1 then
+  local jv=region.GetJustifyV and region:GetJustifyV()
+  if jv=='MIDDLE' then top=top-((top-bottom)-sh)/2 elseif jv=='BOTTOM' then top=bottom+sh end
+  bottom=top-sh
+ end
+ local canWrap=not (region.CanWordWrap and not region:CanWordWrap())
+  and not (region.GetMaxLines and region:GetMaxLines()==1)
+  and not (region.GetNumLines and region:GetNumLines()==1)
+ local lines,starts={},{}
+ local offset=1
+ for paragraph in (text..'\n'):gmatch('(.-)\n') do
+  local line,lineStart='',offset
+  local pos=offset
+  for spaceBefore,token in paragraph:gmatch('( *)([^ ]+)') do
+   pos=pos+#spaceBefore
+   local nextLine=line=='' and token or line..spaceBefore..token
+   if canWrap and line~='' and width(nextLine)>w+2 then lines[#lines+1]=line; starts[#starts+1]=lineStart; line=token; lineStart=pos
+   else if line=='' then lineStart=pos end; line=nextLine end
+   pos=pos+#token
+  end
+  lines[#lines+1]=line; starts[#starts+1]=lineStart
+  offset=offset+#paragraph+1
+ end
+ local spacing=region.GetSpacing and region:GetSpacing() or 0
+ local m={lines=lines,starts=starts,top=top,left=left,w=w,spacing=spacing,font={file,fontSize or 12,flags or ''}}
+ m.lineH=((top-bottom)+spacing)/#lines
+ local align=region:GetJustifyH()
+ function m.shift(i)
+  local spare=w-width(lines[i])
+  return align=='CENTER' and spare/2 or align=='RIGHT' and spare or 0
+ end
+ function m.toks(i)
+  local line,toks=lines[i],{}
+  for a,b in maskPunct(line):gmatch("()[%a\128-\255'-]+()") do
+   a,b=trimTok(line,a,b)
+   if a<b then toks[#toks+1]={a,b} end
+  end
+  return toks
+ end
+ return m
+end
+-- Saved words in the text under the mouse: green marks (1-3 word names too).
+local greenCache={}
+function L.savedSet(src)
+ local n=#db.words
+ if greenCache.n==n and greenCache.src==src and greenCache.last==(db.words[n] and db.words[n].row) then return greenCache.set end
+ local set={}
+ for _,p in ipairs(db.words) do
+  local v=split(p.row)
+  for _,lang in ipairs({p.from,p.to}) do
+   if lang==src and v[lang] and v[lang]~='' then set[fold(v[lang])]=true end
+  end
+ end
+ greenCache={n=n,src=src,last=db.words[n] and db.words[n].row,set=set}
+ return set
+end
+function L.greenRects(region,scale)
+ if not region or not region.GetText or not region:IsVisible() then return end
+ local raw=region:GetText()
+ if not raw or (issecretvalue and issecretvalue(raw)) or #raw>3000 then return end
+ local set=L.savedSet(sourceLang())
+ if not next(set) then return end
+ local text=plain(raw)
+ if text:find('|',1,true) then return end
+ local m=L.textModel(region,text)
+ if not m then return end
+ local out={}
+ for i,line in ipairs(m.lines) do
+  local toks=m.toks(i)
+  local shift=m.shift(i)
+  local lineTop=m.top-(i-1)*m.lineH
+  local k=1
+  while k<=#toks do
+   local found
+   for size=3,1,-1 do
+    local last=k+size-1
+    if toks[last] then
+     local piece=line:sub(toks[k][1],toks[last][2]-1)
+     local f=fold(piece)
+     local hitWord=set[f]
+     if not hitWord and size==1 then local st=stems(fold(piece),sourceLang()); if type(st)=='table' then for _,v in ipairs(st) do if set[fold(v)] then hitWord=true break end end end end
+     if hitWord then
+      local a,b=toks[k][1],toks[last][2]
+      local before,after=width(line:sub(1,a-1)),width(line:sub(1,b-1))
+      out[#out+1]={(m.left+shift+before)*scale,lineTop*scale,(after-before)*scale,(m.lineH-m.spacing)*scale}
+      found=size break
+     end
+    end
+   end
+   k=k+(found or 1)
+  end
+ end
+ return out
+end
 local under
 local function tryUnder(region)
  local ok,r,l,rect,ctx=pcall(under,region)
- if ok then return r,l,rect,ctx end
+ if ok then if r then L.hitRegion=region end; return r,l,rect,ctx end
 end
 under=function(region)
  if not region or not region.GetText or not region:IsVisible() then return end
@@ -2950,47 +3057,17 @@ under=function(region)
  if not db.word or #raw>3000 then return row,lang,whole end
  local text=plain(raw)
  if text:find('|',1,true) or not text:find('[ \n/%-]') then return row,lang,whole end
- local file,fontSize,flags=region:GetFont()
- if not file then return row,lang,whole end
- if region.GetTextScale then fontSize=(fontSize or 12)*region:GetTextScale() end
- ruler:SetFont(file,fontSize or 12,flags or '')
- local w=region:GetWidth()
- if not w or w<=0 then w=right-left end
- local canWrap=not (region.CanWordWrap and not region:CanWordWrap())
-  and not (region.GetMaxLines and region:GetMaxLines()==1)
-  and not (region.GetNumLines and region:GetNumLines()==1)
- -- Re-wrap the text the way the game does (approximately) to know which line is hovered.
- local lines,starts={},{}
- local offset=1
- for paragraph in (text..'\n'):gmatch('(.-)\n') do
-  local line,lineStart='',offset
-  local pos=offset
-  for spaceBefore,token in paragraph:gmatch('( *)([^ ]+)') do
-   pos=pos+#spaceBefore
-   local nextLine=line=='' and token or line..' '..token
-   if canWrap and line~='' and width(nextLine)>w+2 then lines[#lines+1]=line; starts[#starts+1]=lineStart; line=token; lineStart=pos
-   else if line=='' then lineStart=pos end; line=nextLine end
-   pos=pos+#token
-  end
-  lines[#lines+1]=line; starts[#starts+1]=lineStart
-  offset=offset+#paragraph+1
- end
- -- line pitch includes the font string's extra spacing (DialogueUI sets it for quest text)
- local spacing=region.GetSpacing and region:GetSpacing() or 0
- local lineH=((top-bottom)+spacing)/#lines
+ local m=L.textModel(region,text)
+ if not m then return row,lang,whole end
+ local lines,starts,lineH,spacing=m.lines,m.starts,m.lineH,m.spacing
+ top=m.top
  local index=math.max(1,math.min(#lines,1+math.floor((top-y/scale)/lineH)))
  local line=lines[index]
  if not line then return row,lang,whole end
- local spare=w-width(line)
- local align=region:GetJustifyH()
- local shift=align=='CENTER' and spare/2 or align=='RIGHT' and spare or 0
+ local shift=m.shift(index)
  local dx=x/scale-left-shift
- -- every word of the line with its exact byte range
- local toks={}
- for a,b in maskPunct(line):gmatch("()[%a\128-\255'-]+()") do
-  a,b=trimTok(line,a,b)
-  if a<b then toks[#toks+1]={a,b} end
- end
+ local toks=m.toks(index)
+ if region.GetFont then ruler:SetFont(m.font[1],m.font[2],m.font[3]) end
  local hit
  for i,t in ipairs(toks) do
   if dx>=width(line:sub(1,t[1]-1)) and dx<=width(line:sub(1,t[2]-1)) then hit=i break end
@@ -3109,6 +3186,41 @@ local pin=panel(220,80)
 pin:SetFrameStrata('TOOLTIP'); pin:SetFrameLevel(5100); pin:EnableMouse(true)
 own[pin]=true
 local pinLines={}
+do -- green marks on saved words in the text being read (pinned tooltip, or the hovered text)
+ local gf=CreateFrame('Frame',nil,UIParent); gf:SetFrameStrata('TOOLTIP'); gf:SetFrameLevel(5150); gf:SetSize(1,1); gf:SetPoint('BOTTOMLEFT'); gf:EnableMouse(false)
+ local pool,used={},0
+ function L.hideGreens() for i=1,#pool do pool[i]:Hide() end; used=0 end
+ function L.showGreens()
+  if not db.highlight then return L.hideGreens() end
+  local regions={}
+  if pin:IsShown() then for _,fs in ipairs(pinLines) do if fs:IsShown() then regions[#regions+1]=fs end end
+  elseif L.hitRegion then regions[1]=L.hitRegion end
+  local s=UIParent:GetEffectiveScale()
+  local n=0
+  for _,region in ipairs(regions) do
+   local ok,rects=pcall(L.greenRects,region,region:GetEffectiveScale())
+   for _,r in ipairs(ok and rects or {}) do
+    n=n+1
+    local f=pool[n]
+    if not f then
+     f=CreateFrame('Frame',nil,gf); f:EnableMouse(false)
+     f.fill=nineSlice(f,'FillSmall.tga',32,6,0,'BACKGROUND',0)
+     f.line=f:CreateTexture(nil,'ARTWORK'); f.line:SetHeight(2); f.line:SetPoint('BOTTOMLEFT',2,0); f.line:SetPoint('BOTTOMRIGHT',-2,0)
+     pool[n]=f
+    end
+    local c=C.good
+    f.fill:color(c[1],c[2],c[3],.16); f.line:SetColorTexture(c[1],c[2],c[3],.9)
+    f:ClearAllPoints(); f:SetPoint('TOPLEFT',UIParent,'BOTTOMLEFT',r[1]/s-2,r[2]/s+1); f:SetSize(r[3]/s+4,r[4]/s+3)
+    local top=0
+    for _,name in ipairs({'GameTooltip','ItemRefTooltip'}) do local t=_G[name]; if t and t:IsShown() then top=math.max(top,t:GetFrameLevel()) end end
+    if pin:IsShown() then top=math.max(top,pin:GetFrameLevel()) end
+    if gf:GetFrameLevel()<=top then gf:SetFrameLevel(top+10) end
+    f:Show()
+   end
+  end
+  for i=n+1,#pool do pool[i]:Hide() end
+ end
+end
 local pinHint=fontString(pin,11,C.faint)
 local function pinLine(i)
  local t=pinLines[i]
@@ -3260,6 +3372,7 @@ local function scan()
  end
 end
 L.scan=scan
+L.under=function(region) return tryUnder(region) end
 
 -- Card layout -----------------------------------------------------------------------
 local function layout()
@@ -3339,6 +3452,7 @@ local function update(_,dt)
   if held then held=false; catchKeys(false); pin:Hide() end
   if card:IsShown() then card:Hide() end
   if mark:IsShown() then mark:Hide() end
+  L.hideGreens(); L.hitRegion=nil
   elapsed=.1
   return
  end
@@ -3358,16 +3472,19 @@ local function update(_,dt)
   if db.debug then explain() end
   -- With a pinned tooltip the last word stays until another word is under the mouse,
   -- so the mouse can travel to "+" or click without losing it.
+  if pin:IsShown() then L.showGreens() end
   if pin:IsShown() and card:IsShown() then return end
-  if GetTime()>untilTime then card:Hide(); mark:Hide(); catchKeys(false) end
+  if GetTime()>untilTime then card:Hide(); mark:Hide(); L.hideGreens(); catchKeys(false) end
   return
  end
  untilTime=GetTime()+.38
  local rv=split(row)
  local fv=(from==3 or db.target==3) and french(rv[3])
  mark.gender=(fv and fv.gender) or ((L.isVerb(rv[from],from) or L.isVerb(rv[db.target],db.target)) and 'v') or nil
- paintMark(false,mark.gender)
+ -- a word already in the dictionary is lit green
+ paintMark(saved({row=row,from=from,to=db.target})~=nil,mark.gender)
  showMark(rect)
+ L.showGreens()
  catchKeys(db.save)
  if card:IsShown() and active and active.row==row and active.from==from and active.to==db.target then
   -- seen for a moment: goes to "recent"
