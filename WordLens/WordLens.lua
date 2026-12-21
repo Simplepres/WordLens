@@ -2092,6 +2092,7 @@ local function answer(text)
  -- typing: case, ё/е, extra spaces and a final dot do not matter
  local function norm(s) return (fold(s or ''):gsub('ё','е'):gsub('’',"'"):gsub("' +","'"):gsub('%s+',' '):gsub('[%s%.!]+$',''):gsub('^%s+','')) end
  q.ok=norm(text)==norm(q.right)
+ if not q.ok and practice.mode=='type' and q.id and db.words[q.id] then q.ok=L.typedMatches(text,L.meanings(db.words[q.id])) end
  -- French: the noun alone is not enough, the article is part of the answer
  q.noArticle=(not q.ok and q.bare and norm(text)==norm(q.bare)) or nil
  if practice.mode=='verbs' and q.inf then
@@ -2673,6 +2674,7 @@ local rv=CreateFrame('Button',nil,mini); rv:SetHeight(22); rv:SetPoint('TOP',min
 rv.fill=nineSlice(rv,'FillSmall.tga',32,8,0,'BACKGROUND',0)
 rv.icon=rv:CreateTexture(nil,'OVERLAY'); rv.icon:SetSize(11,11); rv.icon:SetPoint('LEFT',9,0); rv.icon:SetTexture(MEDIA..'Icons\\show.tga')
 -- the hidden translation: a rounded bar for each word, as long as the word, no letters
+rv.text=fontString(rv,12,C.text,'LEFT'); rv.text:SetPoint('LEFT',26,0); rv.text:SetText('Показать перевод')
 rv.measure=fontString(rv,13,C.accentText,'LEFT'); rv.measure:SetPoint('LEFT',-2000,0); rv.measure:SetAlpha(0)
 rv.bars={}
 function L.setReveal(text)
@@ -2693,10 +2695,9 @@ rv:SetScript('OnClick',function() mini.shown=true; L.refreshMini() end)
 rv:SetScript('OnEnter',function(f) f.hover=true; L.paintReveal(); GameTooltip:SetOwner(f,'ANCHOR_TOP'); GameTooltip:SetText('Посмотреть перевод',1,1,1); GameTooltip:Show() end)
 rv:SetScript('OnLeave',function(f) f.hover=false; L.paintReveal(); GameTooltip:Hide() end)
 function L.paintReveal()
- rv.fill:color(1,1,1,rv.hover and .11 or .06)
+ rv.fill:color(1,1,1,rv.hover and .08 or 0)
  local c=rv.hover and C.text or C.faint; rv.icon:SetVertexColor(c[1],c[2],c[3])
- local a=C.accentText
- for _,b in ipairs(rv.bars) do b.fill:color(a[1],a[2],a[3],rv.hover and .38 or .26) end
+ rv.text:SetAlpha(rv.hover and .9 or .5); rv.icon:SetAlpha(rv.hover and .9 or .5)
 end
 L.paintReveal(); rv:Hide()
 -- today's progress: done / (done + still due)
@@ -2721,7 +2722,7 @@ end
 -- typing: a rounded field with a round check button inside
 local mi=CreateFrame('EditBox',nil,mini); mi:SetAutoFocus(false); mi:SetPoint('TOPLEFT',14,-BY); mi:SetSize(MW-28,BH+2)
 mi:SetFont(FONT,14,''); mi:SetTextInsets(18,40,0,0); mi:SetTextColor(C.text[1],C.text[2],C.text[3]); own[mi]=true
-mi.pill=nineSlice(mi,'FillSmall.tga',32,8,0,'BACKGROUND',-6); mi.ring=nineSlice(mi,'LineSmall.tga',32,8,0,'BORDER',-6)
+mi.pill=nineSlice(mi,'Fill.tga',64,15,0,'BACKGROUND',-6); mi.ring=nineSlice(mi,'Line.tga',64,15,0,'BORDER',-6)
 mi.hint=fontString(mi,12,C.faint); mi.hint:SetPoint('LEFT',18,0); mi.hint:SetText('Впиши перевод')
 mi.go=button(mi,0,0,24,24,'',function() L.miniType(mi:GetText()) end); mi.go:ClearAllPoints(); mi.go:SetPoint('RIGHT',-3,0)
 mi.go:SetFrameLevel(mi:GetFrameLevel()+2); mi.go.tip='Проверить (Enter)'
@@ -2748,13 +2749,9 @@ function L.miniType(text)
  if not q then return end
  if q.answered then mini.cursor=pickNext(q.id); mini.tq=nil; mi:SetText(''); L.refreshMini(); return end
  if not text or text:match('^%s*$') then return end
- local function norm(x) return (fold(x or ''):gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r',''):gsub('ё','е'):gsub('’',"'"):gsub('%s+',' '):gsub('[%s%.!]+$',''):gsub('^%s+','')) end
- local typed=norm(text)
- local ok=false
- for part in (q.right..','):gmatch('([^,;/]+)[,;/]') do
-  local v=norm(part); local bare=v:gsub("^(l')",''):gsub('^(%a+) ',function(a) if a=='le' or a=='la' or a=='les' or a=='un' or a=='une' or a=='the' or a=='a' or a=='an' then return '' end end)
-  if typed==v or typed==bare then ok=true end
- end
+ local p=db.words[q.id]
+ q.meanings=p and L.meanings(p) or {q.right}
+ local ok=L.typedMatches(text,q.meanings)
  q.answered=text; q.ok=ok
  grade(q.id,ok); L.feedback(ok,mini.word)
  L.refreshMini(); if book:IsShown() then refresh() end
@@ -2809,6 +2806,54 @@ end
 -- Lay the window out for its width and height. Extra height (beyond what the content needs)
 -- goes half above the word and all above the buttons, so the word stays in the picture and the
 -- buttons stay at the bottom.
+-- Every meaning we know for a saved word: its translation (all parts), other rows of the
+-- lexicon, aligned translations and Wiktionary. Typing any of them counts.
+function L.meanings(p)
+ local a,t=words(p)
+ local out,seen={},{}
+ local function add(v)
+  for part in ((v or '')..','):gmatch('([^,;/]+)[,;/]') do
+   part=part:gsub('^%s+',''):gsub('%s+$',''):gsub('%b()',''):gsub('%s+$','')
+   local k=fold(part):gsub('ё','е')
+   if part~='' and not seen[k] then seen[k]=true; out[#out+1]=part end
+  end
+ end
+ add(t)
+ for _,v in ipairs(variants(p)) do add(v) end
+ local key=a and fold(a)
+ if key then
+  for _,src in ipairs({L.align,L.wikt}) do
+   local d=src and src[p.from] and src[p.from][p.to]
+   local v=d and d[key]
+   if v then add(v) end
+  end
+ end
+ return out
+end
+-- typed vs expected: case, ё/е, punctuation, articles do not matter; a different ending of the
+-- same word (Russian/French) is fine for longer words (припасы = припас)
+function L.typedMatches(typed,meanings)
+ local function norm(x)
+  x=fold(x or ''):gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r',''):gsub('ё','е'):gsub('’',"'")
+  x=x:gsub('[%.!%?,;:]',''):gsub('%s+',' '):gsub('^%s+',''):gsub('%s+$','')
+  x=x:gsub("^l'",''):gsub('^(%S+) ',function(w) if w=='le' or w=='la' or w=='les' or w=='un' or w=='une' or w=='the' or w=='a' or w=='an' or w=='to' then return '' end end)
+  return x
+ end
+ local function chars(x) local c={} for ch in x:gmatch('[%z\1-\127\194-\244][\128-\191]*') do c[#c+1]=ch end return c end
+ local tv=norm(typed)
+ if tv=='' then return false end
+ local tc=chars(tv)
+ for _,m in ipairs(meanings) do
+  local mv=norm(m)
+  if tv==mv then return true end
+  local mc=chars(mv)
+  if #tc>=5 and #mc>=5 and math.abs(#tc-#mc)<=2 and not tv:find(' ') and not mv:find(' ') then
+   local n=math.min(#tc,#mc)-2
+   if table.concat(tc,'',1,n)==table.concat(mc,'',1,n) then return true end
+  end
+ end
+ return false
+end
 local function textW(fs)
  local w=(fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()
  return type(w)=='number' and w or 40
@@ -2907,7 +2952,10 @@ function L.refreshMini()
   if q.answered then
    local c=q.ok and C.good or C.bad
    mini.hint:SetTextColor(c[1],c[2],c[3])
-   mini.hint:SetText(q.ok and 'Верно' or ('Правильно: '..ans))
+   local others={}
+   for _,m in ipairs(q.meanings or {}) do if #others<3 and not L.typedMatches(m,{q.answered}) then others[#others+1]=m end end
+   local more=#others>0 and ('  ·  также: '..table.concat(others,', ')) or ''
+   mini.hint:SetText(q.ok and ('Верно'..more) or ('Правильно: '..table.concat(q.meanings or {ans},', ',1,math.min(3,#(q.meanings or {ans})))))
   end -- before the answer: nothing under the word, the field says what to do
   mi:Show(); L.paintMiniInput()
   L.layoutMini(finish(BY+BH+2,p,q.answered~=nil))
@@ -2915,8 +2963,7 @@ function L.refreshMini()
   -- cards: grade right away; the translation waits under frosted glass until clicked
   if mini.shown then mini.hint:SetText(ans)
   else
-   local tw=L.setReveal(ans)
-   rv:SetWidth(math.min((db.miniW or MW)-40,tw)); rv:Show(); L.paintReveal()
+   rv:SetWidth(rv.text:GetStringWidth()+40); rv:Show(); L.paintReveal()
   end
   miniNo:Show(); miniYes:Show()
   L.layoutMini(finish(BY+BH,p,mini.shown))
