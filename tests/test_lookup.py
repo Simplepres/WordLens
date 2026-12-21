@@ -46,7 +46,7 @@ date = os.date
 UISpecialFrames = {}
 SlashCmdList = {}
 setmetatable(_G, {__index = function(_, k)
-  if type(k) == 'string' and k:match('^[A-Z]') and k ~= 'WordLensDB' then local s = stub(); rawset(_G, k, s); return s end
+  if type(k) == 'string' and k:match('^[A-Z]') and k ~= 'WordLensDB' and k ~= 'WordLensAccountDB' then local s = stub(); rawset(_G, k, s); return s end
 end})
 '''
 

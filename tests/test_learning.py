@@ -236,6 +236,15 @@ def main():
     check(db.goal == 20, f'onboarding: picking "Серьёзный" sets the goal to 20 ({db.goal})')
     ob.i = 1; L.onbDraw(); ob.opts[2].pick()
     check(db.source == 3 and db.target == 2, 'onboarding: picking "Французский → русский" sets the languages')
+    # one dictionary for the account: a second character's words are merged in, the same word keeps
+    # the better progress, XP adds up
+    acc = lua.eval('{words = {{row = "a\\tA\\t", ["from"] = 1, to = 2, box = 2, ivl = 1}}, xp = 100, stats = {}}')
+    ch = lua.eval('{words = {{row = "a\\tA\\t", ["from"] = 1, to = 2, box = 4, ivl = 8}, {row = "b\\tB\\t", ["from"] = 1, to = 2, box = 1}}, xp = 40, goal = 20, stats = {streak = 3}}')
+    L.mergeCharacter(acc, ch)
+    check(len(acc.words) == 2, 'merge: both words, no duplicate')
+    check(acc.words[1].box == 4 and acc.words[1].ivl == 8, 'merge: the same word keeps the better progress')
+    check(acc.xp == 140 and acc.stats.streak == 3, 'merge: XP adds up, the longer streak stays')
+    check(acc.goal == 20, "merge: the first character's settings come along")
     print(f'{passed} learning checks passed')
 
 
