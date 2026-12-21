@@ -37,6 +37,7 @@
 
 - **Мини-окно**: кнопка с булавкой в шапке книги или `/wl mini`. Маленькая карточка остаётся на экране, пока ты ходишь: слово, «Показать», «Помню» / «Не помню». Её можно перетащить, место запоминается.
 - **В полёте**: на грифоне или виверне появляется плашка «Повторить». Она открывает мини-окно и исчезает после посадки.
+- **Зима**: с 15 декабря по 15 января в книге и мини-окне идёт снег, при входе — поздравление (один раз за зиму). `/wl snow` включает и выключает снег в любое время года.
 - **Награды**: верный ответ вспыхивает зелёным кругом с «+1» (или «x5» в серии), ошибка встряхивает слово. Достижения выезжают сверху: первое слово, 10, 50 и 100 слов, первое выученное слово, 5 и 15 верных подряд, 20 повторений за день, 3 и 7 дней подряд, урок в полёте.
 
 ## Настройки
@@ -68,4 +69,4 @@ The build tools and their Python environment (`tools/.venv`, `tools/.cache`, abo
 
 ## Checks
 
-`python3 tests/test_lookup.py` (51 checks: lookups, lemmas, aligned translations, IPA, French, verbs, UI) and `python3 tests/test_english.py` (29 checks: the English core, contractions, phrasal verbs, irregular plurals, the packed data) and `python3 tests/test_extras.py` (81 checks: icons, banner, celebrations, achievements, mini window, flights) run the real addon files in .toc order on a WoW API mock via lupa. Not a replacement for a check in the game.
+`python3 tests/test_lookup.py` (51 checks: lookups, lemmas, aligned translations, IPA, French, verbs, UI) and `python3 tests/test_english.py` (29 checks: the English core, contractions, phrasal verbs, irregular plurals, the packed data) and `python3 tests/test_extras.py` (89 checks: icons, banner, celebrations, achievements, mini window, flights, snow) run the real addon files in .toc order on a WoW API mock via lupa. Not a replacement for a check in the game.

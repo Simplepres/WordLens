@@ -7,6 +7,7 @@ Media/Icons/<name>.tga  32x32 white line icons (tinted in game), Lucide, 2 px st
 Media/Logo.tga          64x64 addon logo: a lens over the letters A and Я, violet
 Media/LogoRound.tga     64x64 round minimap button with its own dark rim
 Media/Ring.tga          64x64 soft ring (answer burst, minimap hover)
+Media/Snow.tga, SnowCrystal.tga  snowflakes for the winter season
 The lucide-static icons come from npm (npm pack lucide-static).
 """
 from pathlib import Path
@@ -99,6 +100,27 @@ def ring(size=64):
     return surface_to_image(s, size)
 
 
+def snow():
+    # a soft round flake and a six-armed crystal, white (tinted and faded in game)
+    out = []
+    size = 16
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size); c = cairo.Context(s)
+    g = cairo.RadialGradient(8, 8, 0, 8, 8, 7.5)
+    g.add_color_stop_rgba(0, 1, 1, 1, 1); g.add_color_stop_rgba(.45, 1, 1, 1, .8); g.add_color_stop_rgba(1, 1, 1, 1, 0)
+    c.set_source(g); c.paint(); out.append(surface_to_image(s, size))
+    size = 32
+    s = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size); c = cairo.Context(s)
+    c.translate(16, 16); c.set_source_rgba(1, 1, 1, 1); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_width(1.8)
+    for k in range(6):
+        c.save(); c.rotate(k * math.pi / 3)
+        c.move_to(0, 0); c.line_to(0, -13)
+        for y, l in ((-6, 4), (-10, 3)):
+            c.move_to(0, y); c.line_to(-l, y - l); c.move_to(0, y); c.line_to(l, y - l)
+        c.stroke(); c.restore()
+    out.append(surface_to_image(s, size))
+    return out
+
+
 def main():
     src = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/tmp/fonts/lucide/package/icons')
     for name, lucide in ICONS.items():
@@ -109,6 +131,8 @@ def main():
     save_tga(logo(64), MEDIA / 'Logo.tga')
     save_tga(logo(64, rim=True), MEDIA / 'LogoRound.tga')
     save_tga(ring(), MEDIA / 'Ring.tga')
+    flake, crystal = snow()
+    save_tga(flake, MEDIA / 'Snow.tga'); save_tga(crystal, MEDIA / 'SnowCrystal.tga')
     print('icons written:', len(ICONS) + 3)
 
 
