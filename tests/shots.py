@@ -146,6 +146,13 @@ SHOTS = {
     'mini-dict': lambda s: mini(s, 'dict'),
 }
 
+SHOTS.update({
+    'choice-ok': lambda s: book(s, 2, 'test', 'Lake', after=lambda L: L.answer(L.practice.question.right)),
+    'cloze-done': lambda s: book(s, 2, 'cloze', 'Lake', after=lambda L: L.answer(L.practice.question.right)),
+    'card-graded': lambda s: book(s, 2, 'cards', 'Lake', after=lambda L: L.cardGrade(True)),
+    'mini-ok': lambda s: mini(s, 'test', 'Lake', after=lambda L: L.miniChoose(L.mini.q.right)),
+    'mini-graded': lambda s: mini(s, 'cards', 'Receive', after=lambda L: L.miniGrade(True)),
+})
 SHOTS['fr-gender'] = lambda s: french(s, 'gender', True)
 SHOTS['fr-verbs'] = lambda s: french(s, 'verbs')
 

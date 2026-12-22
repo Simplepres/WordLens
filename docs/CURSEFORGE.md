@@ -29,7 +29,7 @@ It works offline, with English, Russian and French in any direction.
 
 1. Install WordLens and restart the game completely.
 2. Follow the five short setup steps.
-3. Hold **Alt** and point at a word. Press **S** to save it.
+3. Hold **Alt** and point at a word. Press **S** to save it. You can choose other keys in the settings.
 4. Type **/wl** to open the dictionary and practice.
 
 ## Questions
@@ -52,7 +52,7 @@ Write to me on Telegram: **@brunotwin**
 
 ## По-русски
 
-**WordLens помогает учить английский и французский прямо в World of Warcraft: Forever.** Зажми Alt и наведи на любое слово в задании, подсказке или окне аддона: появится перевод, произношение и примеры из игры. Клавиша S сохраняет слово, а команда /wl открывает словарь и практику.
+**WordLens помогает учить английский и французский прямо в World of Warcraft: Forever.** Зажми Alt и наведи на любое слово в задании, подсказке или окне аддона: появится перевод, произношение и примеры из игры. Клавиша S сохраняет слово, а команда /wl открывает словарь и практику. Клавиши можно выбрать свои.
 
 - Карточки, выбор из четырёх, ввод, пропуск в предложении, род и глаголы для французского
 - Интервальные повторения FSRS, цель на день, уровни и серия дней
@@ -66,7 +66,7 @@ Write to me on Telegram: **@brunotwin**
 
 ## Credits and licences
 
-- Game names and texts come from the data packs of [Forever Rosetta Stone](https://github.com/rphlmr/forever-rosetta-stone) by Raphaël (rphlmr), which build on QuestieDB, Wago.tools, EG Link (CC BY 4.0), Wowhead, Icy Veins and other community sources. Game texts belong to Blizzard Entertainment.
+- Game names and texts: official game text, collected with the catalogs of [Forever Rosetta Stone](https://github.com/rphlmr/forever-rosetta-stone) by Raphaël (rphlmr) from the game client ([Wago.tools](https://wago.tools)), Blizzard's web API and [EG Link](https://github.com/JIVESCORP/eg-link-output-wowf) by [Efficient Games](https://efficient.games) (CC BY 4.0; selected and joined by language). Game texts belong to Blizzard Entertainment.
 - Meanings and word forms: Wiktionary through [Kaikki.org](https://kaikki.org), CC BY-SA.
 - Fonts: Geist and Noto Sans, SIL Open Font License. Icons: Lucide, ISC.
 - Source: [github.com/Simplepres/WordLens](https://github.com/Simplepres/WordLens)

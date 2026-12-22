@@ -4,9 +4,10 @@ The WordLens code is free software under the GNU General Public License, version
 The full text follows the notes on third-party content below.
 
 Third-party content keeps its own terms:
-- Game names and texts: data packs of Forever Rosetta Stone by Raphael (rphlmr), see Rosetta-License.md,
-  which build on QuestieDB, Wago.tools, EG Link (CC BY 4.0), Wowhead, Icy Veins and other community sources.
-  Game texts belong to Blizzard Entertainment.
+- Game names and texts: official game text only, belongs to Blizzard Entertainment. Collected with the
+  catalogs of Forever Rosetta Stone by Raphael (rphlmr), see Rosetta-License.md, from the game client
+  (Wago.tools), Blizzard's web API and EG Link by Efficient Games (https://efficient.games), licensed
+  under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); selected and joined by language.
 - Meanings and word forms: Wiktionary through Kaikki.org, CC BY-SA 4.0.
 - Fonts: Geist and Noto Sans, SIL Open Font License (Fonts folder).
 - Icons: Lucide, ISC (Media/Icons/Lucide-LICENSE.txt).

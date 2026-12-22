@@ -3,9 +3,9 @@
 
     python3 tools/build_examples.py
 
-For every single-word entry of each language (EN, RU, FR) it keeps up to three rows of
-Lexicon.lua whose text in that language contains the word: two short game phrases
-(names, labels: "Arctic Wolf") and one sentence (a quest line), shortest first.
+For every single-word entry and every ordinary word of the sentences in each language
+(EN, RU, FR) it keeps up to three rows of Lexicon.lua whose text in that language contains
+the word: one short game phrase (a name or label: "Arctic Wolf") and two sentences.
 Keys use the same fold() as WordLens.lua (ASCII and the listed Cyrillic/French capitals
 lowered), so the addon finds them without any extra processing.
 Output: L.examples[lang][folded word] = "rowId,rowId,rowId".
@@ -126,6 +126,12 @@ def main():
             w = fields[lang].strip()
             if WORD.fullmatch(w) and len(w) >= 3:
                 words.setdefault(fold(w), set())
+        # ... and every ordinary (not only capitalised) word of the sentences
+        for fields in rows:
+            if fields[lang].rstrip()[-1:] in '.!?':
+                for t in WORD.findall(fields[lang]):
+                    if len(t) >= 3 and t == fold(t) and '-' not in t and "'" not in t:
+                        words.setdefault(t, set())
         phrases, sentences = {}, {}
         for i, fields in enumerate(rows, 1):
             text = fields[lang]
@@ -135,8 +141,8 @@ def main():
             n = len(tokens)
             if n < 2:
                 continue
-            short = n <= 6 and len(text) <= 48
-            sentence = 7 <= n <= 16 and len(text) <= 96 and text.rstrip()[-1:] in '.!?'
+            short = n <= 6 and len(text) <= 48 and text.rstrip()[-1:] not in '.!?'
+            sentence = 4 <= n <= 16 and len(text) <= 100 and text.rstrip()[-1:] in '.!?'
             if not (short or sentence):
                 continue
             bucket = phrases if short else sentences
@@ -145,7 +151,7 @@ def main():
                     bucket.setdefault(t, []).append((len(text), i))
         out.append('{')
         for key in sorted(words):
-            ids = [i for _, i in sorted(phrases.get(key, []))[:2]] + [i for _, i in sorted(sentences.get(key, []))[:1]]
+            ids = [i for _, i in sorted(phrases.get(key, []))[:1]] + [i for _, i in sorted(sentences.get(key, []), key=lambda x: abs(x[0] - 45))[:2]]
             if ids:
                 out.append(f'[{lua_quote(key)}]="{",".join(map(str, ids))}",')
                 total += 1

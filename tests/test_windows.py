@@ -35,6 +35,42 @@ def main():
     check(not dict(s.sim.unknown), f'methods the simulator does not know: {dict(s.sim.unknown)}')
     check(len(s.sim.errors) == 0, f'errors caught by the addon: {list(s.sim.errors.values())[:3]}')
 
+    # choosing keys ------------------------------------------------------------------------
+    s = shots.make(); L, sim, K = s.L, s.sim, s.L['keys']
+    down = lambda: bool(s.lua.eval('function(L) return L.lang.keys[L.db.key]() end')(L))
+    check(K.text('hover') == 'Alt' and K.text('save') == 'S' and K.text('book') == 'не назначена', 'keys: Alt and S to begin with')
+    K.choose('hover'); check(K.text('hover') == 'нажми клавишу…', 'keys: the row asks for a key')
+    K.take('F'); check(L.db.key == 'F' and K.text('hover') == 'F' and K.waiting is None, 'keys: any key can translate')
+    check(not down(), 'keys: F is up'); sim.key = 'F'; check(down(), 'keys: F is down')
+    sim.focus = s.lua.table(); check(not down(), 'keys: a letter typed in the chat box does not translate'); sim.focus = None; sim.key = None
+    K.choose('hover'); K.take('BUTTON4'); sim.down = 'Button4'
+    check(down() and K.text('hover') == 'кнопка мыши 4', 'keys: an extra mouse button'); sim.down = None
+    K.choose('hover'); K.take('S'); check(L.db.key == 'BUTTON4' and K.waiting == 'hover', 'keys: the save key is refused'); K.take('RCTRL')
+    check(L.db.key == 2 and K.text('hover') == 'Ctrl', 'keys: either Ctrl')
+    K.choose('hover'); K.take('ESCAPE'); check(L.db.key == 2 and K.waiting is None, 'keys: Esc changes nothing')
+    K.choose('save'); K.take('LALT'); check(K.waiting == 'save', 'keys: Alt cannot save'); K.take('G')
+    check(L.db.saveKey == 'G' and K.saveName() == 'G', 'keys: another save key')
+    s.lua.execute("SIM.bind.B='OPENALLBAGS'")
+    K.choose('book'); K.take('B'); check(K.waiting == 'book' and sim.bind['B'] == 'OPENALLBAGS', 'keys: a key of the game is not taken away')
+    K.take('LCTRL'); sim.ctrl = True; K.take('L'); sim.ctrl = False
+    check(sim.bind['CTRL-L'] == 'WORDLENS_BOOK' and K.text('book') == 'Ctrl+L' and sim.saved, 'keys: Ctrl+L opens the book')
+    K.choose('book'); K.take('DELETE'); check(sim.bind['CTRL-L'] is None and K.text('book') == 'не назначена', 'keys: Delete clears it')
+    sim.combat = True; K.choose('save'); check(K.waiting is None, 'keys: not in combat'); sim.combat = False
+    check(len(sim.errors) == 0, f'keys: no errors {list(sim.errors.values())[:2]}')
+
+    # the quest log on the map: the mouse is over the scroll frame, the text lies in a child of its child
+    s = shots.make(); L, sim = s.L, s.sim
+    L.db.everywhere = False  # an old setting that used to hide such texts
+    s.lua.execute("""local sf=CreateFrame('ScrollFrame','QuestScroll',UIParent); sf:SetSize(300,200); sf:SetPoint('CENTER')
+      local c=CreateFrame('Frame',nil,sf); c:SetSize(300,200); c:SetPoint('TOPLEFT')
+      local d=CreateFrame('Frame',nil,c); d:SetSize(300,200); d:SetPoint('TOPLEFT')
+      local t=d:CreateFontString(nil,'ARTWORK'); t:SetFont('Interface\\\\AddOns\\\\WordLens\\\\Fonts\\\\Geist-Regular.ttf',14,''); t:SetWidth(280); t:SetPoint('TOPLEFT',10,-10); t:SetJustifyH('LEFT')
+      t:SetText('You have uncovered some sort of strange, egg-shaped device made from metal.')
+      GetMouseFoci=function() return {sf} end; QT=t""")
+    q = s.lua.globals().QT; sc = q.GetEffectiveScale(q)
+    sim.mouse[1], sim.mouse[2] = (q.GetLeft(q) + 45) * sc, (q.GetTop(q) - 7) * sc
+    r = L.scan(); check(bool(r) and 'have' in str(r[0] if isinstance(r, tuple) else r).lower(), f'quest log: a word in a scroll child is found ({r})')
+
     # the voice ---------------------------------------------------------------------------
     s = shots.make(); L, sim, V = s.L, s.sim, s.L.voice
     said = lambda: list(sim.spoken.values())
@@ -137,6 +173,28 @@ def main():
     check(s.L.card.IsShown(s.L.card) and s.L.lastWord == 'candle', f'onboarding: try a word ({s.L.lastWord})')
     s.sim.alt = False; s.L.onbPanel.Hide(s.L.onbPanel); s.run(.3)
 
+    # letter case never gives the answer away
+    cap = L.cap
+    check([cap(x) for x in ('печать', 'seal', 'épée', 'Труп существа', 'СТАРОЕ', 'PvP', 'NPC', '|cff94bcffle|r lac', "l'épée", '')] ==
+          ['Печать', 'Seal', 'Épée', 'Труп существа', 'Старое', 'PvP', 'NPC', '|cff94bcffLe|r lac', "L'épée", ''], 'case: a capital first letter everywhere')
+    shots.mini(s, 'test', 'crate'); labels = [s.lua.eval("function(m) local o={} for _,k in ipairs(m._kids) do if k._shown and k.value and k.label then o[#o+1]=k.label._text end end return table.concat(o,'|') end")(L.mini)][0].split('|')
+    check(len(labels) == 4 and all(x[0].isupper() for x in labels), f'case: all four answers {labels}')
+    # by default the answer stays until «Продолжить»
+    N = s.lua.eval("function(p) for _,k in ipairs(p._kids) do if k.label and k.label._text=='Продолжить' then return k end end end")
+    shots.book(s, 2, 'test', 'Lake'); q = L.practice.question; L.answer(q.right); s.run(5); nb = N(L.practice)
+    check(L.practice.question == q or L.practice.question.answered == q.right, 'continue: the answer stays')
+    check(nb.IsShown(nb), 'continue: the button is there'); nb.Click(nb); check(L.practice.question.answered is None and not nb.IsShown(nb), 'continue: the next word')
+    shots.book(s, 2, 'cards', 'Lake'); c = L.practice.cursor; L.cardGrade(True); s.run(3)
+    check(L.practice.cursor == c and L.practice.shown and nb.IsShown(nb), 'continue: a card graded unseen opens first'); nb.Click(nb); check(not L.practice.shown and not nb.IsShown(nb), 'continue: then the next card')
+    shots.book(s, 2, 'cards', 'Lake'); c = L.practice.cursor; L.practice.shown = True; L.refresh(); L.cardGrade(True); check(not L.practice.shown, 'continue: a card already read moves on at once')
+    m = L.mini; shots.mini(s, 'test', 'Lake'); c = m.cursor; t0 = L.db.stats.today; L.miniChoose(m.q.right); s.run(5); mb = m.nextB
+    check(m.cursor == c and mb.IsShown(mb) and m.ex.IsShown(m.ex), 'continue: the mini window waits, with an example')
+    mb.Click(mb); check(not mb.IsShown(mb) and L.db.stats.today == t0 + 1, 'continue: the next word, counted once')
+    shots.mini(s, 'cards', 'Lake'); c = m.cursor; L.miniGrade(False); s.run(3); check(m.cursor == c and m.shown and mb.IsShown(mb), 'continue: a mini card graded unseen opens first'); mb.Click(mb); check(not m.shown, 'continue: then the next one')
+    # the mouse reaches the speaker and the bulb: the word's own hover area ends before them
+    shots.mini(s, 'cards', 'Lake'); h, b = m.wordHover, m.lamp
+    check(b.IsShown(b) and h.GetRight(h) <= b.GetLeft(b), 'bulb: not covered by the word in the mini window')
+    L.db.autoNext = True
     # one click, one answer; the next word comes by itself
     shots.book(s, 2, 'test', 'Lake'); q = L.practice.question
     L.answer(q.right); s.run(.3); check(L.practice.question.answered == q.right, 'choice: the answer is shown'); s.run(1)
@@ -146,7 +204,7 @@ def main():
     check(not b.IsShown(b), 'gap: no speaker before the answer')
     L.answer(L.practice.question.right); s.run(.1); check(b.IsShown(b), 'gap: a speaker after it')
     # the light bulb ------------------------------------------------------------------------------
-    s = shots.make(); L = s.L; db = L.db; A = L.assoc; P = L.practice
+    s = shots.make(); L = s.L; db = L.db; A = L.assoc; P = L.practice; db.autoNext = True
     import time
     t0 = time.time(); ph = L.phrases(db.words[shots.idx(L, 'crate')]); dt = time.time() - t0
     check(ph[1][1] == 'Crate of Candles' and ph[1].link == 'Candles', 'bulb: a phrase that links two of your words comes first')

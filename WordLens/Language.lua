@@ -32,6 +32,19 @@ for i=1,#upper,2 do accents[upper:sub(i,i+1)]=lower:sub(i,i+1) end
 local function fold(s)
  return (s:gsub('[A-Z]',string.lower):gsub('[\194-\223][\128-\191]',accents))
 end
+-- For showing: a capital first letter (after colour codes), and SHOUTED labels made ordinary.
+-- One look for every answer, so the letter case never gives the right one away.
+local raise={}
+for up,low in pairs(accents) do raise[low]=up end
+function L.cap(s)
+ if type(s)~='string' or s=='' then return s end
+ local codes,rest=s:match('^(|c%x%x%x%x%x%x%x%x)(.*)$')
+ if not codes then codes,rest='',s end
+ if not rest:find('|',1,true) and #rest>8 and fold(rest)~=rest and not (rest:find('%l') or rest:gsub('[\194-\223][\128-\191]',function(ch) return raise[ch] and 'a' or '' end):find('%l')) then rest=fold(rest) end
+ local first=rest:match('^[\194-\223][\128-\191]')
+ if first then rest=(raise[first] or first)..rest:sub(3) else rest=rest:gsub('^%l',string.upper) end
+ return codes..rest
+end
 local function split(s) return {strsplit('\t',s)} end
 local function field(row,lang) return split(row)[lang] end
 -- Game text without its escape codes: colours, |n line breaks, icons, links, ||, NBSP.
@@ -125,6 +138,49 @@ Without	Без	Sans
 Go	Идти	Aller
 Screen	Экран	Écran
 Reduces	Уменьшает	Réduit
+note	записка, заметка	note
+far	далеко, дальний	loin
+left	слева; покинул, оставил	gauche
+thunder	гром	tonnerre
+full	полный	plein
+stay	оставаться	rester
+fish	рыба	poisson
+clear	ясный; очистить	clair
+plague	чума	peste
+top	верх, вершина	sommet
+destroyed	уничтоженный	détruit
+filled	наполненный	rempli
+crystal	кристалл	cristal
+finest	лучший, отборный	le meilleur
+low	низкий	bas
+train	обучать, тренироваться	entraîner
+none	никто, ничего, нет	aucun
+poor	бедный; плохой	pauvre
+practice	практика	pratique
+trained	обученный	entraîné
+everyone	все	tout le monde
+precious	драгоценный	précieux
+blacksmith	кузнец	forgeron
+grow	расти	grandir
+growing	растущий	grandissant
+deadly	смертельный	mortel
+hidden	скрытый	caché
+me	мне, меня; я	moi
+new	новый	nouveau
+long	длинный, долгий	long
+send	отправить	envoyer
+man	человек, мужчина	homme
+bad	плохой	mauvais
+defeated	побеждённый	vaincu
+high	высокий	haut
+lady	госпожа, леди	dame
+enter	войти	entrer
+finished	законченный	terminé
+short	короткий	court
+ogre	огр	ogre
+bottom	дно	fond
+entrance	вход	entrée
+details	подробности	détails
 ]])
 
 -- English core (English.lua): the most frequent words of the game's English texts, contractions
@@ -136,6 +192,48 @@ L.englishCore=nil
 -- Extended vocabulary (checked after Lexicon.lua, before statistical L.auto):
 -- multi-word French/UI expressions, menu terms, everyday verbs, adjectives, and short function words.
 local extra=loadDict([[
+must	нужно	faut
+more	больше	davantage
+from now on	отныне	désormais
+serve	служить	servir
+such	подобный	pareil
+surroundings	окрестности	alentours
+haunt	преследовать	hanter
+blinded	ослеплённый	aveuglé
+make, do	сделать	faire
+be able	смочь	pouvoir
+get	добыть	obtenir
+set out	отправиться	partir
+become	стать	devenir
+learn	научиться	apprendre
+rescue	спасти	sauver
+carry	отнести	porter
+meet	встретиться	se rencontrer
+protect	защитить	protéger
+give back	отдать	rendre
+free	освободить	libérer
+solve	разгадать	résoudre
+awaken	пробудить	réveiller
+leader	предводитель	chef
+extremely	крайне	extrêmement
+interest	заинтересовать	intéresser
+ask	попросить	demander
+turn into	превратить	transformer
+subdue	подчинить	soumettre
+potent	сильный, могучий	puissant
+encampment	лагерь	campement
+undeath	нежизнь	non-mort
+sepulcher	гробница	sépulcre
+leatherworker	кожевник	travailleur du cuir
+scryer	провидец	devin
+highlord	верховный лорд	généralissime
+slaughterhouse	бойня	abattoir
+ran	бежал	courut
+foe	враг	ennemi
+so that	чтобы	afin
+decide	решить	décider
+packmaster	караванщик	fourrier
+owlbeast	совух	chouettard
 Health Point	Очко здоровья	Point de vie
 Health Points	Очки здоровья	Points de vie
 Mana Points	Очки маны	Points de mana
@@ -1209,7 +1307,8 @@ end
 -- Usage examples from the game (Examples.lua, built by tools/build_examples.py).
 local function examples(pair)
  local list=L.examples and L.examples[pair.from]
- local ids=list and list[fold(field(pair.row,pair.from))]
+ local key=fold(field(pair.row,pair.from))
+ local ids=list and (list[key] or list[pair.source and fold(pair.source) or key] or list[lemmaOf(key,pair.from) or key])
  local out={}
  if not ids then return out end
  for id in ids:gmatch('%d+') do

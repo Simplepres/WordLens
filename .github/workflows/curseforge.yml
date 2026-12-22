@@ -1,0 +1,23 @@
+name: CurseForge
+# A new version in WordLens/WordLens.toc on main goes to CurseForge by itself.
+# Needs the repository secret CF_API_TOKEN (Settings > Secrets and variables > Actions).
+on:
+  push:
+    branches: [main]
+    paths: [WordLens/WordLens.toc]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: curseforge
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Upload the version
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
+        run: python3 tools/publish_curseforge.py
