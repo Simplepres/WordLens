@@ -264,7 +264,7 @@ UISpecialFrames, SlashCmdList = {}, {}
 Enum = {}
 function IsAltKeyDown() return SIM.alt end
 function IsShiftKeyDown() return false end
-function IsControlKeyDown() return false end
+function IsControlKeyDown() return SIM.ctrl or false end
 function IsMetaKeyDown() return false end
 function IsMouseButtonDown(b) return SIM.down == b end
 function GetCursorPosition() return SIM.mouse[1], SIM.mouse[2] end
@@ -281,7 +281,14 @@ function GetBuildInfo() return '1.60.1', '1', '', 16001 end
 function GetCVar() return '1' end
 function GetQuestText() return '' end
 function GetObjectiveText() return '' end
-function GetBindingKey() end
+SIM.bind = {}
+function GetBindingKey(a) for k, v in pairs(SIM.bind) do if v == a then return k end end end
+function GetBindingAction(k) return SIM.bind[k] or '' end
+function SetBinding(k, a) SIM.bind[k] = a return true end
+function SaveBindings() SIM.saved = true end
+function GetCurrentBindingSet() return 1 end
+function IsKeyDown(k) return SIM.key == k end
+function GetCurrentKeyBoardFocus() return SIM.focus end
 function GetScreenWidth() return SCREENW end
 function GetScreenHeight() return SCREENH end
 DEFAULT_CHAT_FRAME = {AddMessage = function(_, m) SIM.chat[#SIM.chat + 1] = m end}

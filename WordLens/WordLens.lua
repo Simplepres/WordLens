@@ -188,7 +188,7 @@ local hint=fontString(card,11,C.faint)
 local star
 local active
 function L.paintStar(on)
- if star then L.iconize(star,on and 'yes' or 'plus',true); star.tip=on and 'Уже в словаре' or 'В словарь (S)' end
+ if star then L.iconize(star,on and 'yes' or 'plus',true); star.tip=on and 'Уже в словаре' or 'В словарь ('..L.keys.saveName()..')' end
 end
 function L.onAutoSaved()
  L.paintStar(true)
@@ -362,8 +362,19 @@ end
 cardButtons.prev=button(practice,W/2-84,(H-80)-146,48,32,'<',function() practice.cursor=(practice.cursor-2)%#db.words+1; practice.shown=false; refresh() end)
 cardButtons.flip=button(practice,W/2-95,(H-80)-140,190,30,'',function() practice.shown=not practice.shown; refresh() end)
 cardButtons.next=button(practice,W/2+36,(H-80)-146,48,32,'>',function() practice.cursor=practice.cursor%#db.words+1; practice.shown=false; refresh() end)
-cardButtons.no=button(practice,20,(H-80)-98,(W-50)/2,40,'Не помню',function() grade(practice.cursor,false); L.feedback(false,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; if practice.auto then L.autoNext() end; refresh() end)
-cardButtons.yes=button(practice,30+(W-50)/2,(H-80)-98,(W-50)/2,40,'Помню',function() grade(practice.cursor,true); L.feedback(true,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; if practice.auto then L.autoNext() end; refresh() end)
+-- graded without looking: the answer opens first, to be read before the next word
+function L.cardNext()
+ practice.graded=nil
+ practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; if practice.auto then L.autoNext() end; refresh()
+end
+function L.cardGrade(ok)
+ local seen=practice.shown
+ grade(practice.cursor,ok); L.feedback(ok,qWord)
+ if seen or db.autoNext then return L.cardNext() end
+ practice.shown=true; practice.graded=practice.cursor; refresh()
+end
+cardButtons.no=button(practice,20,(H-80)-98,(W-50)/2,40,'Не помню',function() L.cardGrade(false) end)
+cardButtons.yes=button(practice,30+(W-50)/2,(H-80)-98,(W-50)/2,40,'Помню',function() L.cardGrade(true) end)
 local function randomWord(lang,avoid)
  for _=1,60 do
   local v=split(L.rows[math.random(#L.rows)])
@@ -574,8 +585,9 @@ local function answer(text)
  if #practice.history>20 then table.remove(practice.history,1) end
  refresh()
  if L.feedback then L.feedback(q.ok,qWord) end
- -- a choice moves on by itself (typing keeps Enter / "Дальше")
- if practice.mode~='type' then
+ -- by default the answer stays until «Продолжить», so there is time to read; with the setting
+ -- «Дальше само» a choice moves on by itself (typing keeps Enter / the round button)
+ if practice.mode~='type' and db.autoNext then
   local mode=practice.mode
   local w=db.words[q.id]
   local function go()
@@ -635,7 +647,8 @@ do
  input:SetScript('OnEnter',function(e) e.hover=true; L.paintInput() end)
  input:SetScript('OnLeave',function(e) e.hover=false; L.paintInput() end)
 end
-testButtons.next=button(practice,W/2-80,(H-80)-96,160,32,'Дальше',function() newQuestion(); input:SetText(''); refresh(); if practice.mode=='type' then input:SetFocus() end end)
+testButtons.next=button(practice,W/2-80,(H-80)-96,160,32,'Продолжить',function() if practice.graded and practice.mode=='cards' then return L.cardNext() end; if practice.auto then L.autoNext() end; newQuestion(); input:SetText(''); refresh(); if practice.mode=='type' then input:SetFocus() end end)
+testButtons.next.kind='good'
 
 -- a setting changed: never translate a language into itself, then draw everything again
 local function change()
@@ -787,22 +800,22 @@ function L.drawList(n)
  elseif not mine then listInfo:SetText('Здесь появятся слова, которые ты смотрел с '..keyNames[db.key]..'.')
  elseif list.filter=='due' and n>0 then listInfo:SetText('Всё повторено. Новые слова к повторению появятся позже.')
  elseif list.filter=='done' and n>0 then listInfo:SetText('Слово считается выученным на 5-м уровне. Повторяй, и они появятся здесь.')
- else listInfo:SetText('Зажми '..keyNames[db.key]..', наведи на слово и нажми S или «+».') end
+ else listInfo:SetText('Зажми '..keyNames[db.key]..', наведи на слово и нажми '..L.keys.saveName()..' или «+».') end
  for i,b in ipairs(listRows) do
   local it=items[(listPage-1)*PER+i]
   local p=it and it.p
   b:SetShown(p~=nil); b.id=it and it.i
   if p then
    local a,t=words(p)
-   b.label:SetText(a)
+   b.label:SetText(L.cap(a))
    if not mine then
     local sn=db.seen and db.seen[p.from..':'..p.to..':'..fold(a)] or 0
-    b.right:SetText(t..(sn>=2 and ('  '..sn..'×') or ''))
+    b.right:SetText(L.cap(t)..(sn>=2 and ('  '..sn..'×') or ''))
     local isSaved=saved(p)~=nil
     b.label:SetTextColor((isSaved and C.good or C.text)[1],(isSaved and C.good or C.text)[2],(isSaved and C.good or C.text)[3])
     for _,d in ipairs(b.dots) do d:Hide() end
    else
-    b.right:SetText(t)
+    b.right:SetText(L.cap(t))
     local lvl=math.min(5,p.box or 1)
     for k,d in ipairs(b.dots) do
      local c=k<=lvl and (lvl>=5 and C.good or C.accentText) or {.26,.30,.40}
@@ -897,6 +910,50 @@ function L.frModes()
  if practice.auto==nil then practice.auto=true; L.autoNext() end -- the book starts in auto
  setOn(practice.modeCloze,practice.mode=='cloze' and not practice.auto)
 end
+-- An answered choice: only the right answer (and yours, if it was another), what the word means and
+-- a sentence with it, then «Продолжить».
+function L.drawAnswered(mode)
+ local q=practice.question
+ practice.rows=nil
+ if mode=='cards' and practice.graded then
+  if practice.graded==practice.cursor and practice.shown then
+   for _,b in pairs(cardButtons) do b:Hide() end
+   local nb=testButtons.next
+   nb:ClearAllPoints(); nb:SetPoint('TOPLEFT',20,-((H-80)-98)); nb:SetSize(W-40,40); nb:Show(); L.iconize(nb,'next')
+   return
+  end
+  practice.graded=nil
+ end
+ if not (q and q.answered) or mode=='cards' or mode=='type' then return end
+ for k=1,4 do testButtons[k]:Hide() end
+ if mode=='gender' then practice.rows=0
+ else
+  practice.rows=q.ok and 1 or 2
+  local function slot(k,text,c) local b=testButtons[k]; b.text=text; b.label:SetText(L.cap(text)); b.mark=c; b:Show(); L.paint(b) end
+  slot(3,q.right,C.good)
+  if not q.ok then slot(2,q.answered,C.bad) end
+ end
+ local nb=testButtons.next
+ nb:ClearAllPoints()
+ if mode=='gender' then nb:SetPoint('TOPLEFT',20,-((H-80)-98)); nb:SetSize(W-40,36)
+ else nb:SetPoint('TOPLEFT',testButtons[4],'TOPLEFT',0,0); nb:SetSize(W-40,34) end
+ nb:Show(); L.iconize(nb,'next')
+ local w=q.id and db.words[q.id]
+ if w and mode~='verbs' then
+  local _,_,from,to,a,t=sides(w)
+  local src,tr,own=L.usage(w)
+  if mode=='test' then
+   local more,here=L.otherMeanings(w,t)
+   qInfo:SetText(L.meaningLine(more,here,w))
+   if own then qContext:SetText('') end -- the same sentence comes below, now with its translation
+   local g=grammar(t,to) or grammar(a,from)
+   qExample:SetText((g and (g..'\n') or '')..(src and (src..'\n'..(tr or '')) or ''))
+  elseif mode=='cloze' then
+   qInfo:SetText((words(L.view(w)) or '')..' — '..(t or ''))
+   if own and tr then qExample:SetText(tr) end
+  elseif src then qExample:SetText(src..'\n'..(tr or '')) end
+ end
+end
 function L.layoutPractice(mode,n)
  if mode~='cloze' then qContext:SetFont(FONT,14,''); qContext:SetTextColor(C.sub[1],C.sub[2],C.sub[3]) end
  -- in a gap exercise the sentence is read with the missing word in it: only after the answer
@@ -911,6 +968,7 @@ function L.layoutPractice(mode,n)
  do
   local PH=H-80
   local bottom=({cards=PH-152,test=PH-212,verbs=PH-212,cloze=PH-212,gender=PH-106,type=PH-154})[mode] or PH-152
+  if practice.rows and mode~='gender' then bottom=PH-212+(practice.rows==1 and 76 or 38) end -- answered: fewer rows
   local top=146
   local items={{qWord,0},{practice.ipa,4},{qAnswer,12},{qInfo,6},{qContext,12},{qExample,10}}
   local total,first=0,true
@@ -1539,6 +1597,16 @@ local function textW(fs)
  local w=(fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()) or fs:GetStringWidth()
  return type(w)=='number' and w or 40
 end
+-- the answer buttons and «Продолжить»: placed before their labels are fitted, and again with the layout
+mini.nextB=button(mini,14,BY+BH+5,(db and db.miniW or MW)-28,BH,'Продолжить',function() L.miniNextWord() end); mini.nextB.kind='good'; iconize(mini.nextB,'next'); mini.nextB:Hide()
+function L.miniPlace(e2)
+ e2=e2 or 0
+ local W=db.miniW or MW
+ local half=(W-34)/2
+ local function put(b,x,y,w) b:ClearAllPoints(); b:SetPoint('TOPLEFT',x,-(y+e2)); b:SetSize(w,BH); L.paint(b) end
+ for k=1,4 do local col,row=(k-1)%2,math.floor((k-1)/2); put(miniOpts[k],14+col*(half+6),BY+row*(BH+5),mini.wide and k==1 and W-28 or half) end
+ put(mini.nextB,14,mini.nextTop and BY or BY+BH+5,W-28)
+end
 function L.layoutMini(h0,exY)
  local W=db.miniW or MW
  -- the header buttons hug their text: icon + label + chevron, and "EN → RU"
@@ -1555,6 +1623,7 @@ function L.layoutMini(h0,exY)
  mini.hint:ClearAllPoints(); mini.hint:SetPoint('TOPLEFT',14,-(62+e1)); mini.hint:SetPoint('TOPRIGHT',-14,-(62+e1))
  rv:ClearAllPoints(); rv:SetPoint('TOP',mini,'TOP',0,-(60+e1))
  local ww=mini.word:GetStringWidth()
+ mini.wordHover:ClearAllPoints(); mini.wordHover:SetPoint('TOP',mini,'TOP',0,-(34+e1)); mini.wordHover:SetSize(math.max(20,type(ww)=='number' and math.min(ww,W-124) or 40)+4,26)
  miniSpeak:ClearAllPoints(); miniSpeak:SetPoint('LEFT',mini,'TOP',(type(ww)=='number' and math.min(ww,W-124) or 0)/2+6,-(48+e1))
  mini.today:ClearAllPoints(); mini.today:SetPoint('TOPLEFT',14,-(82+e2))
  mini.stats:ClearAllPoints(); mini.stats:SetPoint('TOPRIGHT',-14,-(82+e2))
@@ -1564,7 +1633,7 @@ function L.layoutMini(h0,exY)
  put(miniNo,14,BY,half,BH); put(miniYes,20+half,BY,half,BH)
  put(miniPrev,14,BY,half,BH); put(miniNext,20+half,BY,half,BH)
  put(miniPlay,14,BY,half,BH); put(radioNext,20+half,BY,half,BH)
- for k=1,4 do local col,row=(k-1)%2,math.floor((k-1)/2); put(miniOpts[k],14+col*(half+6),BY+row*(BH+5),half,BH) end
+ L.miniPlace(e2)
  mi:ClearAllPoints(); mi:SetPoint('TOPLEFT',14,-(BY+e2)); mi:SetWidth(W-28)
  if exY then mini.ex:ClearAllPoints(); mini.ex:SetPoint('TOPLEFT',14,-(exY+e2)); mini.ex:SetWidth(W-28) end
  if L.placeLamp then
@@ -1574,7 +1643,7 @@ function L.layoutMini(h0,exY)
   L.placeLamp(mini.lamp,mini.cursor and db.words[mini.cursor] or nil,open,m,miniSpeak,2)
  end
 end
-local function hideAll() for _,b in ipairs({miniNo,miniYes,miniPrev,miniNext,miniPlay,radioNext,miniOpts[1],miniOpts[2],miniOpts[3],miniOpts[4]}) do b:Hide() end; rv:Hide(); mi:Hide() end
+local function hideAll() for _,b in ipairs({miniNo,miniYes,miniPrev,miniNext,miniPlay,radioNext,miniOpts[1],miniOpts[2],miniOpts[3],miniOpts[4],mini.nextB}) do b:Hide() end; rv:Hide(); mi:Hide(); mini.wide,mini.nextTop=nil,nil end
 -- four answers: the right one and three from your other words (or the lexicon)
 local function makeChoice(i)
  local _,ans,_,to=sides(db.words[i])
@@ -1637,7 +1706,7 @@ function L.refreshMini()
  L.miniStats(bonus)
  if n==0 then
   miniDir:Hide(); miniSpeak:Hide(); L.layoutMini(100)
-  mini.word:SetText('Пока нет слов'); mini.hint:SetText('Зажми '..keyNames[db.key]..' над словом и нажми S'); mini.ex:Hide()
+  mini.word:SetText('Пока нет слов'); mini.hint:SetText('Зажми '..keyNames[db.key]..' над словом и нажми '..L.keys.saveName()); mini.ex:Hide()
   return
  end
  if not mini.cursor or not db.words[mini.cursor] then mini.cursor=pickNext() or 1; mini.shown=false; mini.q=nil end
@@ -1645,7 +1714,7 @@ function L.refreshMini()
  local ask,ans,from,to=sides(p)
  local langs={'EN','RU','FR'}
  miniDir:Show(); miniDir.label:SetText((langs[from] or '?')..' → '..(langs[to] or '?')); L.paint(miniDir)
- mini.word:SetText(ask)
+ mini.word:SetText(L.cap(ask))
  miniSpeak:SetShown(L.canSpeak())
  local m=mini.mode
  if m=='auto' then
@@ -1664,17 +1733,30 @@ function L.refreshMini()
   return
  end
  if m=='dict' then
-  mini.hint:SetText(ans)
+  mini.hint:SetText(L.cap(ans))
   miniPrev:Show(); miniNext:Show()
   L.layoutMini(finish(BY+BH,p,true))
  elseif m=='test' then
   if not mini.q or mini.q.id~=mini.cursor then mini.q=makeChoice(mini.cursor) end
   local q=mini.q
-  mini.hint:SetTextColor(C.sub[1],C.sub[2],C.sub[3]); mini.hint:SetText(q.answered and (q.ok and 'Верно' or ('Правильно: '..q.right)) or '')
+  mini.hint:SetTextColor(C.sub[1],C.sub[2],C.sub[3]); mini.hint:SetText(q.answered and (q.ok and 'Верно' or ('Правильно: '..L.cap(q.right))) or '')
+  if q.answered then
+   -- the right answer (and yours next to it, if it was another), what else it means, «Продолжить»
+   local more=L.otherMeanings(p,(select(2,words(L.view(p)))))
+   mini.hint:SetText((q.ok and '|cff3ddc80Верно|r' or '|cffff5c66Не то|r')..(#more>0 and ('|cff98a2b8  ·  ещё: '..table.concat(more,', ',1,math.min(2,#more))..'|r') or ''))
+   local function slot(b,text,c) b.value=text; b.label:SetText(L.cap(text)); b.mark=c; b:Show(); L.fitLabel(b); L.paint(b) end
+   mini.wide=q.ok
+   L.miniPlace()
+   slot(miniOpts[1],q.right,C.good)
+   if not q.ok then slot(miniOpts[2],q.answered,C.bad) end
+   mini.nextB:Show()
+   L.layoutMini(finish(BY+2*BH+5,p,true))
+   return
+  end
   for k=1,4 do
    local b,o=miniOpts[k],q.options[k]
    if o then
-    b.value=o; b.label:SetText(o); b:Show()
+    b.value=o; b.label:SetText(L.cap(o)); b:Show()
     L.fitLabel(b)
     b.mark=q.answered and ((o==q.right and C.good) or (o==q.answered and C.bad)) or nil
     b:Enable()
@@ -1695,11 +1777,16 @@ function L.refreshMini()
   end -- before the answer: nothing under the word, the field says what to do
   mi:Show(); L.paintMiniInput()
   L.layoutMini(finish(BY+BH+2,p,q.answered~=nil))
+ elseif mini.graded and mini.graded.id==mini.cursor then
+  local more=L.otherMeanings(p,(select(2,words(L.view(p)))))
+  mini.hint:SetText(L.cap(ans)..(#more>0 and ('|cff98a2b8  ·  '..table.concat(more,', ',1,math.min(2,#more))..'|r') or ''))
+  mini.nextB:Show(); mini.nextTop=true
+  L.layoutMini(finish(BY+BH,p,true))
  else
   -- cards: grade right away; the translation waits under frosted glass until clicked
   if mini.shown then
    local more=L.otherMeanings(p,(select(2,words(L.view(p)))))
-   mini.hint:SetText(ans..(#more>0 and ('|cff6f7891  ·  '..table.concat(more,', ',1,math.min(2,#more))..'|r') or ''))
+   mini.hint:SetText(L.cap(ans)..(#more>0 and ('|cff6f7891  ·  '..table.concat(more,', ',1,math.min(2,#more))..'|r') or ''))
   else
    rv:SetWidth(rv.text:GetStringWidth()+40); rv:Show(); L.paintReveal()
   end
@@ -1710,9 +1797,19 @@ function L.refreshMini()
   else L.layoutMini(finish(BY+BH,p,mini.shown)) end
  end
 end
+function L.miniNextWord()
+ mini.cursor=pickNext(mini.cursor); mini.shown=false; mini.q=nil; mini.tq=nil; mini.graded=nil; mi:SetText('')
+ L.refreshMini(); if book:IsShown() then refresh() end
+end
 function L.miniGrade(ok)
  if not mini.cursor then return end
  mini.grading=true; grade(mini.cursor,ok); mini.grading=false; L.feedback(ok,mini.word)
+ -- graded without looking: now the answer opens, to be read before the next word
+ if not mini.shown and not db.autoNext then
+  mini.shown=true; mini.graded={id=mini.cursor,ok=ok}
+  L.refreshMini(); if book:IsShown() then refresh() end
+  return
+ end
  mini.cursor=pickNext(mini.cursor); mini.shown=false; mini.q=nil
  L.refreshMini(); if book:IsShown() then refresh() end
 end
@@ -1720,10 +1817,11 @@ end
 function L.miniChoose(value)
  local q=mini.q; if not q then return end
  -- answered already: any answer button goes straight to the next word
- if q.answered then mini.cursor=pickNext(q.id); mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end return end
+ if q.answered then return L.miniNextWord() end
  q.answered=value; q.ok=value==q.right
  mini.grading=true; grade(q.id,q.ok); mini.grading=false; L.feedback(q.ok,mini.word)
  L.refreshMini()
+ if not db.autoNext then return end -- waits for «Продолжить»
  local function later()
   if mini.q~=q then return end
   if L.reading() then C_Timer.After(.4,later) return end -- the association card is being read
@@ -1895,6 +1993,8 @@ local STEPS={
  {'Как переводить','Зажми клавишу и наведи курсор на любой текст: подсказку, задание, предмет. Слово подсветится, рядом появится перевод.',function()
   local o={}
   for i,k in ipairs(KEYS) do o[#o+1]={k[1],k[2],function() db.key=i; change() end,db.key==i,'type'} end
+  local own=type(db.key)=='string' or L.keys.waiting=='hover'
+  o[#o+1]={L.keys.waiting=='hover' and 'Нажми клавишу…' or type(db.key)=='string' and keyNames[db.key] or 'Другая клавиша',L.keys.note or 'любая клавиша или кнопка мыши',function() L.keys.choose('hover') end,own,'type'}
   o[#o+1]={'Нажал — включено','без удержания',function() db.toggleKey=not db.toggleKey; change() end,db.toggleKey,'pin'}
   return o
  end},
@@ -1913,7 +2013,7 @@ local STEPS={
    {'Снег зимой','15 декабря — 15 января',function() local on=(db.snow==nil and L.season()) or db.snow==true; db.snow=not on; L.applySnow() end,(db.snow==nil and L.season()) or db.snow==true,'sparkles'},
   }
  end},
- {'Готово!','Попробуй прямо здесь. S или «+» добавит слово в словарь, а за верные ответы идут опыт и уровни.',function() return {} end},
+ {'Готово!','Попробуй прямо здесь. Клавиша S или «+» добавит слово в словарь, а за верные ответы идут опыт и уровни.',function() return {} end},
 }
 -- the last step: a real sentence to point at, right in the window (scan() looks here too)
 ob.demoBox=CreateFrame('Frame',nil,ob); control(ob.demoBox); ob.demoBox:SetSize(OW-48,84); ob.demoBox:Hide(); own[ob.demoBox]=true
@@ -1927,11 +2027,12 @@ function L.onbDraw()
  local opts=st[3]()
  local y=92+ob.text:GetStringHeight()+16
  if type(y)~='number' then y=140 end
+ local gap=#opts>4 and 39 or 46 -- five rows sit closer
  for i,b in ipairs(ob.opts) do
   local o=opts[i]
   b:SetShown(o~=nil)
   if o then
-   b:ClearAllPoints(); b:SetPoint('TOPLEFT',24,-y); y=y+46
+   b:ClearAllPoints(); b:SetPoint('TOPLEFT',24,-y); b:SetHeight(gap-5); y=y+gap
    b.label:SetText(o[1]); b.sub:SetText(o[2]); b.pick=o[3]
    L.iconize(b,o[4] and 'yes' or o[5]); setOn(b,o[4] and true or false)
   end
@@ -1989,8 +2090,8 @@ refresh=function()
  -- the asked side, French article coloured by gender
  local function shown(p,which)
   local _,_,from,to,a,t=sides(p)
-  if which=='ask' then return withArticle(a,from,true) end
-  return withArticle(t,to,true)
+  if which=='ask' then return L.cap(withArticle(a,from,true)) end
+  return L.cap(withArticle(t,to,true))
  end
  if mode=='verbs' then
   local q=practice.question
@@ -2032,7 +2133,7 @@ refresh=function()
  elseif mode=='cloze' and n>0 then
   L.drawCloze()
  elseif n==0 then
-  qWord:SetText('Словарь пуст'); qInfo:SetText('Зажми '..keyNames[db.key]..', наведи на слово и нажми S.')
+  qWord:SetText('Словарь пуст'); qInfo:SetText('Зажми '..keyNames[db.key]..', наведи на слово и нажми '..L.keys.saveName()..'.')
  elseif mode=='cards' then
   practice.cursor=math.max(1,math.min(practice.cursor,n))
   local p=db.words[practice.cursor]
@@ -2066,7 +2167,7 @@ refresh=function()
    if mode=='test' then
     for k=1,4 do
      local b=testButtons[k]; local text=q.options[k]
-     b:SetShown(text~=nil); b.text=text; b.label:SetText(text or '')
+     b:SetShown(text~=nil); b.text=text; b.label:SetText(L.cap(text or ''))
      b.mark=nil
      if q.answered and text==q.right then b.mark=C.good elseif q.answered and text==q.answered then b.mark=C.bad end
      paintButton(b)
@@ -2083,6 +2184,7 @@ refresh=function()
   end
  end
  testButtons.next:Hide() -- typing: the round button in the field and Enter move on
+ L.drawAnswered(mode)
  L.layoutPractice(mode,n)
  -- dialogues
  do
@@ -2135,7 +2237,7 @@ local function saveActive()
  refresh()
 end
 star=button(card,0,0,30,24,'+',saveActive)
-star.tip='Сохранить в словарь (или S)'
+star.tip='Сохранить в словарь'
 own[star]=true
 function WordLens_SaveHovered() if card:IsShown() then saveActive() end end
 BINDING_HEADER_WORDLENS='WordLens'
@@ -2150,7 +2252,7 @@ keysCatcher:SetScript('OnKeyDown',function(self,key)
   if not InCombatLockdown() then self:SetPropagateKeyboardInput(false) end
   return
  end
- local mine=key=='S' and card:IsShown() and db.save
+ local mine=key==L.keys.saveKey() and card:IsShown() and db.save
  if not InCombatLockdown() then self:SetPropagateKeyboardInput(not mine) end
  if mine then saveActive() end
 end)
@@ -2643,7 +2745,7 @@ function L.whyNot(region,text,x,y)
  L.scanError=nil
  local r=tryUnder(region)
  if L.scanError then return '|cffff5c66ошибка:|r '..L.scanError end
- if r then return 'слово найдено, но поиск до него не дошёл' end
+ if r then return 'слово найдено, но поиск остановился раньше: '..tostring(L.stoppedAt) end
  local ok,m=pcall(L.textModel,region,text)
  if not ok or not m then return '|cffff5c66строки не разобраны:|r '..tostring(m) end
  local sc=region:GetEffectiveScale()
@@ -2653,6 +2755,7 @@ function L.whyNot(region,text,x,y)
 end
 explain=function()
  local err=L.scanError
+ L.stoppedAt=L.scanStep
  if GetTime()-explainedAt<1.2 then return end
  explainedAt=GetTime()
  local out=DEFAULT_CHAT_FRAME
@@ -2705,6 +2808,7 @@ local function scanFocus(f)
  end
 end
 local function scan()
+ L.scanStep='начало'
  if pin:IsShown() then
   for _,fs in ipairs(pinLines) do
    if fs:IsShown() then
@@ -2712,6 +2816,7 @@ local function scan()
     if r then return r,l,rect,ctx end
    end
   end
+  L.scanStep='закреплённая подсказка'
   if pin:IsMouseOver() then return end -- over the pin, between words: nothing behind it
  end
  if book:IsShown() and pageID==3 and pages[3].rows then
@@ -2732,10 +2837,14 @@ local function scan()
  end
  local foci=GetMouseFoci and GetMouseFoci()
  local start=type(foci)=='table' and foci[1] or GetMouseFocus and GetMouseFocus()
+ L.scanStep='окно WordLens'
  if start and own[start] then return end
+ L.scanStep='окно под курсором'
  local ok,r,l,rect,ctx=pcall(scanFocus,start)
  if not ok then L.scanError=tostring(r) elseif r then return r,l,rect,ctx end
- if db.everywhere then
+ -- always: the game's own quest log is found only this way (its text lies in a scroll child)
+ L.scanStep='весь экран'
+ do
   local r,l,rect,ctx=scanScreen()
   if r then return r,l,rect,ctx end
  end
@@ -2817,7 +2926,7 @@ function L.drawCloze()
  qInfo:SetText(q.answered and (q.ok and 'Верно' or 'Это слово: '..q.right) or ('Вставь слово: «'..(q.hint or '')..'»'))
  for k=1,4 do
   local b=testButtons[k]; local text=q.options[k]
-  b:SetShown(text~=nil); b.text=text; b.label:SetText(text or '')
+  b:SetShown(text~=nil); b.text=text; b.label:SetText(L.cap(text or ''))
   b.mark=nil
   if q.answered and text==q.right then b.mark=C.good elseif q.answered and text==q.answered then b.mark=C.bad end
   L.paint(b)
@@ -3076,7 +3185,7 @@ end
 local elapsed,untilTime,shownAt=0,0,0
 local held=false
 local function update(_,dt)
- local down=keys[db.key]()
+ local down=not L.keys.waiting and keys[db.key]()
  local on=down
  if db.toggleKey then
   if down and not L.keyDown then L.locked=not L.locked end
@@ -3202,7 +3311,7 @@ function L.mergeCharacter(acc,ch)
   for k,v in pairs(ch) do
    if acc[k]==nil and k~='words' and k~='recent' and k~='seen' and k~='stats' and k~='xp' and k~='achievements' then acc[k]=v end
   end
-  for _,k in ipairs({'source','target','key','toggleKey','goal','scale','ipa','autoSave','miniOn','miniPos','miniMode','miniW','miniH','onboarded'}) do
+  for _,k in ipairs({'source','target','key','saveKey','autoNext','toggleKey','goal','scale','ipa','autoSave','miniOn','miniPos','miniMode','miniW','miniH','onboarded'}) do
    if ch[k]~=nil then acc[k]=ch[k] end
   end
  end
@@ -3243,7 +3352,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
  if db.ipa==nil or db.ipa==true then db.ipa='ru' elseif db.ipa==false then db.ipa='off' end
  if db.autoSave==nil then db.autoSave='off' end
  if db.toggleKey==nil then db.toggleKey=false end
- for _,k in ipairs({'original','genderHint','verbInfo','variants','save','word','highlight','examples','everywhere','pin','questWords'}) do if db[k]==nil then db[k]=true end end
+ for _,k in ipairs({'original','genderHint','verbInfo','variants','save','word','highlight','examples','pin','questWords'}) do if db[k]==nil then db[k]=true end end
  for _,w in ipairs(db.words) do w.box=w.box or 1; w.right=w.right or 0; w.wrong=w.wrong or 0; w.due=w.due or 0 end
  L.db=db; L.lang.bind(db); L.learn.bind(db)
  local mini=CreateFrame('Button','WordLensMiniButton',Minimap)
@@ -3282,7 +3391,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
   GameTooltip:AddLine('WordLens')
   local due=dueCount()
   if due>0 then GameTooltip:AddLine('К повторению: '..due,.75,.71,1) end
-  GameTooltip:AddLine('Зажми '..keyNames[db.key]..' и наведи на текст, S — сохранить',.8,.85,.95)
+  GameTooltip:AddLine('Зажми '..keyNames[db.key]..' и наведи на текст, '..L.keys.saveName()..' — сохранить',.8,.85,.95)
   GameTooltip:AddLine('ЛКМ — словарь, ПКМ — настройки, /wl mini — мини-окно',.8,.85,.95)
   GameTooltip:Show()
  end)

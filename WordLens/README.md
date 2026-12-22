@@ -82,7 +82,7 @@
 
 ## Настройки
 
-Шестерёнка в шапке. Три вкладки: **Учёба** (языки, цель на день, насколько крепко помнить, автосохранение, предложения из заданий и в полёте), **Перевод** (клавиша, произношение, что показывать на карточке), **Голос и вид** (голоса, медленная речь, размер, мини-окно, снег). Наведи на строку — короткое пояснение. В «Назначении клавиш» → «Аддоны» можно задать свои клавиши для «Сохранить слово под курсором» и «Открыть словарь».
+Шестерёнка в шапке. Три вкладки: **Учёба** (языки, цель на день, насколько крепко помнить, автосохранение, предложения из заданий и в полёте), **Перевод** (свои клавиши для перевода, сохранения и окна словаря, произношение, что показывать на карточке), **Голос и вид** (голоса, медленная речь, размер, мини-окно, снег). Наведи на строку — короткое пояснение. В «Назначении клавиш» → «Аддоны» можно задать свои клавиши для «Сохранить слово под курсором» и «Открыть словарь».
 
 ## Вид
 
@@ -104,7 +104,7 @@ Hold Alt and point at any text (a spell or item tooltip is pinned in place so yo
 
 ## Data
 
-Offline names and labels come from the installed Forever Rosetta Stone enUS, ruRU and frFR data packs (see Rosetta-License.md). Game strings © Blizzard Entertainment. `Examples.lua` (usage examples and French genders) is built from `Lexicon.lua` by `tools/build_examples.py`. `Forms.lua` (lemmas via spaCy and pymorphy3, IBM Model 1 aligned translations, Wiktionary EN/RU/FR translations, French genders and IPA from Kaikki.org, CC BY-SA) is built by `tools/build_wikt.py`, `tools/build_ipa.py` and `tools/build_forms.py`, then **packed by `tools/pack_forms.py`**: only words that can appear in game texts or are common in the language are kept, and every table is one string read on first use (Forms.lua 11.3 → 6.1 MB, memory 29 → 6 MB, load 0.33 → 0.04 s). `English.lua` holds the English core for learners: the most frequent words, contractions, irregular plurals and phrasal verbs ("picks up" → pick up), checked before the game's UI labels. The IPA font is Noto Sans cut down to the characters it shows (569 → 103 KB, OFL).
+Names, labels and sentences are official game text only (© Blizzard Entertainment), selected by `tools/build_lexicon.py` from the catalogs of Forever Rosetta Stone (see Rosetta-License.md): game client via Wago.tools, Blizzard web API, EG Link by Efficient Games (CC BY 4.0). `Examples.lua` (usage examples and French genders) is built from `Lexicon.lua` by `tools/build_examples.py`. `Forms.lua` (lemmas via spaCy and pymorphy3, IBM Model 1 aligned translations, Wiktionary EN/RU/FR translations, French genders and IPA from Kaikki.org, CC BY-SA) is built by `tools/build_wikt.py`, `tools/build_ipa.py` and `tools/build_forms.py`, then **packed by `tools/pack_forms.py`**: only words that can appear in game texts or are common in the language are kept, and every table is one string read on first use (Forms.lua 11.3 → 6.1 MB, memory 29 → 6 MB, load 0.33 → 0.04 s). `English.lua` holds the English core for learners: the most frequent words, contractions, irregular plurals and phrasal verbs ("picks up" → pick up), checked before the game's UI labels. The IPA font is Noto Sans cut down to the characters it shows (569 → 103 KB, OFL).
 
 The build tools and their Python environment (`tools/.venv`, `tools/.cache`, about 230 MB) do not belong in the addon folder: keep them next to it, in the project folder.
 

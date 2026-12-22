@@ -48,7 +48,7 @@ function L.phrases(p)
    local v=split(row)
    local e,r=v[p.from],v[p.to]
    -- a clean phrase: two to five words, no numbers, brackets or quotes; translated for real
-   if e and r and r~='' and #e<=44 and #r<=90 and e~=r and not (e..r):find('[%d%%{}%[%]()"\\:/|<>_]') and not v[4] then
+   if e and r and r~='' and #e<=44 and #r<=90 and e~=r and not e:find('[%.!%?]$') and not (e..r):find('[%d%%{}%[%]()"\\:/|<>_]') and not v[4] then
     local n,has,link=0,false,nil
     for tok in e:gmatch("[%a\128-\255'-]+") do
      n=n+1
@@ -105,8 +105,9 @@ function L.assocLines(w,open)
  local p=L.view(w)
  local a,t=words(p)
  local h=hookOf(p)
+ a=L.cap(a)
  local out={head=a,ex={}}
- if open then out.head=a..color(C.sub,' — '..(t or '')) end
+ if open then out.head=a..color(C.sub,' — '..(L.cap(t) or '')) end
  if h and h.hook~='' and (open or not gives(h.hook,t)) then out.hook=h.hook end
  for i,x in ipairs(L.phrases(p)) do out.ex[i]=open and (mark(x[1],x.link)..'  '..color(C.sub,x[2])) or x[1] end
  if h and open then out.pair=(h.opposite and 'Наоборот: ' or 'Рядом: ')..color(C.accentText,h.word)..' — '..h.ru end
@@ -166,7 +167,7 @@ local function lamp(parent,w,h)
  return b
 end
 practice.lamp=lamp(practice,32,24)
-mini.lamp=lamp(mini,20,20); mini.lamp.kind='ghost'
+mini.lamp=lamp(mini,20,20); mini.lamp:SetFrameLevel(mini:GetFrameLevel()+6); mini.lamp.kind='ghost'
 -- Called when a window has drawn its word: which word, is the answer open, where the bulb goes.
 -- Before the answer it is a clue: on cards always, elsewhere only for a hard word (4+ misses).
 function L.placeLamp(b,w,open,mode,anchor,gap)

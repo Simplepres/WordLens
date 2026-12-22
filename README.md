@@ -19,7 +19,7 @@
 
 ## Установка
 
-[Скачать WordLens 0.19.0](https://github.com/Simplepres/WordLens/archive/refs/heads/main.zip) (архив ветки main), из него скопировать папку `WordLens` в `World of Warcraft/_forever_/Interface/AddOns` и **полностью перезапустить игру**: новые файлы `/reload` не загружает. Раздел [Releases](https://github.com/Simplepres/WordLens/releases) пока содержит только старую 0.2.0.
+[Скачать WordLens 0.20.0](https://github.com/Simplepres/WordLens/archive/refs/heads/main.zip) (архив ветки main), из него скопировать папку `WordLens` в `World of Warcraft/_forever_/Interface/AddOns` и **полностью перезапустить игру**: новые файлы `/reload` не загружает. Раздел [Releases](https://github.com/Simplepres/WordLens/releases) пока содержит только старую 0.2.0.
 
 ## English
 
@@ -31,7 +31,7 @@ Hold Alt and point at any text in WoW Forever: the word is highlighted and a car
 
 ## Данные и лицензии
 
-Названия и строки игры — из пакетов Forever Rosetta Stone enUS, ruRU и frFR (`WordLens/Rosetta-License.md`); игровые тексты © Blizzard Entertainment. `WordLens/build.py` собирает `Lexicon.lua`, `tools/build_examples.py` по нему собирает `Examples.lua`: примеры, род французских существительных, переводы обычных слов и выбор значений. Значения по частям речи (`Senses.lua`) собирает `tools/build_senses.py` из английского Викисловаря (Kaikki.org, CC BY-SA 4.0). Формы слов, переводы по выравниванию и транскрипции собирают `tools/build_forms.py`, `tools/build_wikt.py` (Wiktionary через Kaikki, CC BY-SA) и `tools/build_ipa.py`; `tools/pack_forms.py` ужимает `Forms.lua` до слов игры. Шрифты Geist и Noto Sans (подмножество для IPA): SIL Open Font License (`WordLens/Fonts/`). Иконки: [Lucide](https://lucide.dev), ISC (`WordLens/Media/Icons/Lucide-LICENSE.txt`), `tools/build_icons.py`; значок аддона и баннер нарисованы для WordLens (`tools/make_hero.py картинка.png` ставит свою картинку в баннер). Текстуры окон: `tools/build_media.py`.
+Названия и строки игры — только официальные тексты © Blizzard Entertainment. `tools/build_lexicon.py` берёт их из каталогов Forever Rosetta Stone (`WordLens/Rosetta-License.md`), где у каждой строки записан источник, и оставляет клиент игры (Wago.tools), API Blizzard и EG Link (Efficient Games, CC BY 4.0). `tools/build_align.py` учит по ним пары слов, `tools/build_examples.py` по нему собирает `Examples.lua`: примеры, род французских существительных, переводы обычных слов и выбор значений. Значения по частям речи (`Senses.lua`) собирает `tools/build_senses.py` из английского Викисловаря (Kaikki.org, CC BY-SA 4.0). Формы слов, переводы по выравниванию и транскрипции собирают `tools/build_forms.py`, `tools/build_wikt.py` (Wiktionary через Kaikki, CC BY-SA) и `tools/build_ipa.py`; `tools/pack_forms.py` ужимает `Forms.lua` до слов игры. Шрифты Geist и Noto Sans (подмножество для IPA): SIL Open Font License (`WordLens/Fonts/`). Иконки: [Lucide](https://lucide.dev), ISC (`WordLens/Media/Icons/Lucide-LICENSE.txt`), `tools/build_icons.py`; значок аддона и баннер нарисованы для WordLens (`tools/make_hero.py картинка.png` ставит свою картинку в баннер). Текстуры окон: `tools/build_media.py`.
 
 ## Проверки
 
@@ -48,3 +48,7 @@ Hold Alt and point at any text in WoW Forever: the word is highlighted and a car
 - `python3 tests/check_glyphs.py`: все символы, которые может показать аддон, есть в шрифте.
 
 Это не замена проверки в клиенте.
+
+## Выпуск версии
+
+Новая версия в `WordLens/WordLens.toc` и раздел с тем же номером в `CHANGELOG.md` после слияния в main сами уходят на CurseForge (`.github/workflows/curseforge.yml`, `tools/publish_curseforge.py`). Нужен секрет репозитория `CF_API_TOKEN`.
