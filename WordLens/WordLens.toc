@@ -5,6 +5,7 @@
 ## Version: 0.19.0
 ## Author: Bruno
 ## X-Contact: Telegram @brunotwin
+## X-License: GPL-3.0
 ## X-Website: https://github.com/Simplepres/WordLens
 ## IconTexture: Interface\AddOns\WordLens\Media\Logo
 ## SavedVariables: WordLensAccountDB

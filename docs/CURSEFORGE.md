@@ -66,7 +66,7 @@ Write to me on Telegram: **@brunotwin**
 
 ## Credits and licences
 
-- Game names and texts come from the data packs of [Forever Rosetta Stone](https://github.com/rphlmr/forever-rosetta-stone) by Raphaël (rphlmr), which build on QuestieDB and other community sources. Game texts belong to Blizzard Entertainment.
+- Game names and texts come from the data packs of [Forever Rosetta Stone](https://github.com/rphlmr/forever-rosetta-stone) by Raphaël (rphlmr), which build on QuestieDB, Wago.tools, EG Link (CC BY 4.0), Wowhead, Icy Veins and other community sources. Game texts belong to Blizzard Entertainment.
 - Meanings and word forms: Wiktionary through [Kaikki.org](https://kaikki.org), CC BY-SA.
 - Fonts: Geist and Noto Sans, SIL Open Font License. Icons: Lucide, ISC.
 - Source: [github.com/Simplepres/WordLens](https://github.com/Simplepres/WordLens)
