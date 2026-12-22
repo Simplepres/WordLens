@@ -51,4 +51,4 @@ Hold Alt and point at any text in WoW Forever: the word is highlighted and a car
 
 ## Выпуск версии
 
-Новая версия в `WordLens/WordLens.toc` и раздел с тем же номером в `CHANGELOG.md` после слияния в main сами уходят на CurseForge (`.github/workflows/curseforge.yml`, `tools/publish_curseforge.py`). Нужен секрет репозитория `CF_API_TOKEN`.
+На CurseForge уходит только проверенная в игре версия, вручную: GitHub → Actions → CurseForge → Run workflow (`.github/workflows/curseforge.yml`, `tools/publish_curseforge.py`). Нужны раздел с номером версии в `CHANGELOG.md` и секрет репозитория `CF_API_TOKEN`. Слияние в main само ничего не публикует.
