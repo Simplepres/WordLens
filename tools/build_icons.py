@@ -30,7 +30,7 @@ ICONS = {  # file name in the addon : Lucide icon
     'plane': 'plane', 'trophy': 'trophy', 'sparkles': 'sparkles', 'flame': 'flame',
     'repeat': 'rotate-ccw', 'plus': 'plus', 'swap': 'arrow-left-right', 'lang': 'languages',
     'star': 'star', 'search': 'search', 'expand': 'maximize-2', 'cloze': 'text-cursor-input', 'speak': 'volume-2', 'goal': 'target', 'quest': 'scroll-text', 'down': 'chevron-down',
-    'pause': 'pause', 'play': 'play', 'radio': 'radio', 'auto': 'wand-sparkles',
+    'pause': 'pause', 'play': 'play', 'radio': 'radio', 'auto': 'wand-sparkles', 'bulb': 'lightbulb',
 }
 VIOLET = (0.30, 0.55, 1.0)   # top-left of the logo: bright blue
 INDIGO = (0.08, 0.22, 0.80)  # bottom-right: deep blue, like the banner sky

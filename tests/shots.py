@@ -86,6 +86,16 @@ def hover(s, text, word):
     return [f, s.L.card]
 
 
+def lamp(s, frames, b, edit=False):
+    if edit:
+        b.Click(b)
+        s.L.assoc  # the card stays open with its field
+    else:
+        s.sim.fire(b, 'OnEnter')
+    s.run(.1)
+    return frames + [s.L.assoc]
+
+
 def toast(s):
     t = s.L.toast
     t['show']('Заморозка сохранила серию', 'Вчера без повторений, но серия идёт: 12 дн. Осталось заморозок: 1', 'flame')
@@ -120,6 +130,10 @@ SHOTS = {
     'flight': lambda s: (setattr(s.sim, 'taxi', True), s.event('PLAYER_CONTROL_LOST'), s.run(2), [s.L.flight])[3],
     'quest': lambda s: (s.L.showQuestWords('Collect the kelp fronds and bring them to the alchemist. Beware the murlocs near the shore, they guard their treasure.'), [s.L.questPanel])[1],
     **{f'onboarding{i}': (lambda i: lambda s: (s.L.onboarding(), setattr(s.L.onbPanel, 'i', i), s.L.onbDraw(), s.run(.3), [s.L.onbPanel])[4])(i) for i in (2, 3, 4, 5)},
+    'assoc': lambda s: lamp(s, book(s, 2, 'cards', 'crate', after=lambda L: (setattr(L.practice, 'shown', True), L.refresh())), s.L.practice.lamp),
+    'assoc-clue': lambda s: lamp(s, book(s, 2, 'cards', 'Reduce', after=lambda L: (setattr(L.practice, 'shown', False), L.refresh())), s.L.practice.lamp),
+    'assoc-edit': lambda s: lamp(s, book(s, 2, 'cards', 'Reduce', after=lambda L: (setattr(L.practice, 'shown', True), L.refresh())), s.L.practice.lamp, True),
+    'assoc-mini': lambda s: lamp(s, mini(s, 'dict', 'candle'), s.L.mini.lamp),
     'toast': toast,
     'mini-menu': lambda s: mini(s, 'auto', 'Lake', after=lambda L: L.miniMenu()) ,
     'mini-wrong': lambda s: mini(s, 'test', 'Lake', after=lambda L: L.miniChoose('нет')),

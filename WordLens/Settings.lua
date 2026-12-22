@@ -39,6 +39,7 @@ local ROWS={
  {3,'Размер окна и карточки',nil,function() return L.db.scale..'%' end,function() L.db.scale=cycle({85,100,115,130},L.db.scale); change() end},
  {3,'Мини-окно','Маленькое окно практики поверх игры. Ещё: /wl mini',function() return L.mini:IsShown() end,function() L.toggleMini(); change() end},
  {3,'Снег','Сам идёт с 15 декабря по 15 января.',function() return L.snowing() end,function() L.toggleSnow(true); change() end},
+ {3,'Нашёл ошибку? Нужен другой язык?','Напиши автору в Telegram: @brunotwin',function() return '@brunotwin' end,function() DEFAULT_CHAT_FRAME:AddMessage('|cff94bcffWordLens:|r ошибки, идеи и новые языки — Telegram @brunotwin') end},
 }
 
 local tab=1
