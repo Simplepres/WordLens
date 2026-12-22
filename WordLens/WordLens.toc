@@ -1,8 +1,11 @@
 ## Interface: 16001
 ## Title: WordLens
-## Notes: Hold Alt and point at text: the word is highlighted and translated, with examples. Dictionary and practice. /wl
+## Notes: Learn English, Russian and French while you play: hold Alt and point at any word for its translation, then practise it. /wl
 ## Notes-ruRU: Зажми Alt и наведи на текст: слово подсвечивается и переводится, с примерами из игры. Словарь и практика. /wl
-## Version: 0.18.1
+## Version: 0.19.0
+## Author: Bruno
+## X-Contact: Telegram @brunotwin
+## X-Website: https://github.com/Simplepres/WordLens
 ## IconTexture: Interface\AddOns\WordLens\Media\Logo
 ## SavedVariables: WordLensAccountDB
 ## SavedVariablesPerCharacter: WordLensDB
@@ -11,8 +14,10 @@ Examples.lua
 Forms.lua
 English.lua
 Senses.lua
+Hints.lua
 Language.lua
 Learning.lua
 Voice.lua
 WordLens.lua
 Settings.lua
+Assoc.lua

@@ -107,7 +107,8 @@ local function paintButton(b)
  if b.sub and b.sub.SetTextColor then if b.on then b.sub:SetTextColor(.84,.89,1) else b.sub:SetTextColor(C.sub[1],C.sub[2],C.sub[3]) end end
  local ic=b.icon
  if ic then
-  ic:SetVertexColor(c[1],c[2],c[3],(b.kind=='ghost' and not b.hover and not b.on) and .5 or (b.on and 1 or .85)); ic:ClearAllPoints()
+  if b.tint then c=b.tint end
+  ic:SetVertexColor(c[1],c[2],c[3],(b.kind=='ghost' and not b.tint and not b.hover and not b.on) and .5 or (b.on and 1 or .85)); ic:ClearAllPoints()
   local text=b.label:GetText() or ''
   if b.iconOnly or text=='' then ic:SetPoint('CENTER')
   elseif b.leftAlign then
@@ -576,9 +577,13 @@ local function answer(text)
  -- a choice moves on by itself (typing keeps Enter / "Дальше")
  if practice.mode~='type' then
   local mode=practice.mode
-  C_Timer.After(q.ok and .7 or 1.3,function()
-   if practice.question==q and practice.mode==mode then if practice.auto then L.autoNext() end; newQuestion(); refresh() end
-  end)
+  local w=db.words[q.id]
+  local function go()
+   if practice.question~=q or practice.mode~=mode then return end
+   if L.reading() then C_Timer.After(.4,go) return end -- the association card is being read
+   if practice.auto then L.autoNext() end; newQuestion(); refresh()
+  end
+  C_Timer.After(q.ok and .7 or (w and w.note and 2.6 or 1.3),go)
  end
 end
 for k=1,4 do
@@ -898,6 +903,10 @@ function L.layoutPractice(mode,n)
  local q0=practice.question
  practice.speakB:SetShown(n>0 and mode~='gender' and L.canSpeak() and not ((mode=='cloze' or mode=='verbs') and not (q0 and q0.answered)))
  input:ClearAllPoints(); input:SetPoint('TOPLEFT',40,-((H-80)-150)); L.paintInput()
+ -- a miss on a word with your own association: that is what helps now
+ local cur
+ if mode=='cards' then cur=db.words[practice.cursor] else cur=q0 and q0.id and db.words[q0.id] end
+ if q0 and q0.answered and not q0.ok and cur and cur.note and mode~='cards' then qInfo:SetText('|cffffbd40Твоя ассоциация: '..cur.note..'|r') end
  -- the question block is centred in the free space above the controls
  do
   local PH=H-80
@@ -920,12 +929,16 @@ function L.layoutPractice(mode,n)
     local fs=it[1]; fs:ClearAllPoints(); fs:SetPoint('TOPLEFT',(fs==qContext or fs==qExample) and 30 or 20,-y)
     if fs==qWord or (first and mode=='cloze') then
      -- the speaker sits right after the word, like in the mini window
-     local sw=fs:GetStringWidth(); local half=math.min((type(sw)=='number' and sw or 0)/2,(W-40)/2-40)
+     local sw=fs:GetStringWidth(); local half=math.min((type(sw)=='number' and sw or 0)/2,(W-40)/2-76)
      practice.speakB:ClearAllPoints(); practice.speakB:SetPoint('LEFT',practice,'TOPLEFT',W/2+half+6,-(y+it.h/2))
     end
     y=y+it.h; first=false
    end
   end
+ end
+ if L.placeLamp then
+  local open=mode=='cards' and practice.shown or mode~='cards' and q0 and q0.answered
+  L.placeLamp(practice.lamp,n>0 and cur or nil,open,mode,practice.speakB,4)
  end
  -- dots: today's words, green once reviewed, red if the last answer was a miss (French drills: this session's answers)
  do
@@ -1276,7 +1289,7 @@ function L.radioStart()
   local passed=0
   local function tick()
    if mini.radioToken~=tok or mini.mode~='radio' or not mini:IsShown() then return end
-   if not mini.radioPaused then passed=passed+.5 end
+   if not mini.radioPaused and not L.reading() then passed=passed+.5 end
    if passed>=sec then fn() else C_Timer.After(.5,tick) end
   end
   C_Timer.After(.5,tick)
@@ -1381,6 +1394,8 @@ local function finish(y,p,on,clueOnly)
  local src,tr
  if on then src,tr=L.usage(p) end
  if clueOnly and src then tr='|cffffbd40Трудное слово: вспомни по примеру|r' end
+ local missed=(mini.q and mini.q.answered and not mini.q.ok) or (mini.tq and mini.tq.answered and not mini.tq.ok)
+ if on and not clueOnly and missed and p.note then src,tr=p.note,'|cffffbd40Твоя ассоциация|r' end
  if not src then mini.ex:Hide(); return y+10 end
  local W=db.miniW or MW
  mini.ex.src:SetWidth(W-58); mini.ex.tr:SetWidth(W-58)
@@ -1540,7 +1555,7 @@ function L.layoutMini(h0,exY)
  mini.hint:ClearAllPoints(); mini.hint:SetPoint('TOPLEFT',14,-(62+e1)); mini.hint:SetPoint('TOPRIGHT',-14,-(62+e1))
  rv:ClearAllPoints(); rv:SetPoint('TOP',mini,'TOP',0,-(60+e1))
  local ww=mini.word:GetStringWidth()
- miniSpeak:ClearAllPoints(); miniSpeak:SetPoint('LEFT',mini,'TOP',(type(ww)=='number' and math.min(ww,W-80) or 0)/2+6,-(48+e1))
+ miniSpeak:ClearAllPoints(); miniSpeak:SetPoint('LEFT',mini,'TOP',(type(ww)=='number' and math.min(ww,W-124) or 0)/2+6,-(48+e1))
  mini.today:ClearAllPoints(); mini.today:SetPoint('TOPLEFT',14,-(82+e2))
  mini.stats:ClearAllPoints(); mini.stats:SetPoint('TOPRIGHT',-14,-(82+e2))
  mini.bar:ClearAllPoints(); mini.bar:SetPoint('TOPLEFT',14,-(96+e2)); mini.bar:SetWidth(W-28)
@@ -1552,6 +1567,12 @@ function L.layoutMini(h0,exY)
  for k=1,4 do local col,row=(k-1)%2,math.floor((k-1)/2); put(miniOpts[k],14+col*(half+6),BY+row*(BH+5),half,BH) end
  mi:ClearAllPoints(); mi:SetPoint('TOPLEFT',14,-(BY+e2)); mi:SetWidth(W-28)
  if exY then mini.ex:ClearAllPoints(); mini.ex:SetPoint('TOPLEFT',14,-(exY+e2)); mini.ex:SetWidth(W-28) end
+ if L.placeLamp then
+  local m=mini.mode=='auto' and mini.autoM or mini.mode
+  local open=m=='dict'
+  if m=='cards' then open=mini.shown elseif m=='test' then open=mini.q and mini.q.answered elseif m=='type' then open=mini.tq and mini.tq.answered elseif m=='radio' then open=mini.radioPhase==1 end
+  L.placeLamp(mini.lamp,mini.cursor and db.words[mini.cursor] or nil,open,m,miniSpeak,2)
+ end
 end
 local function hideAll() for _,b in ipairs({miniNo,miniYes,miniPrev,miniNext,miniPlay,radioNext,miniOpts[1],miniOpts[2],miniOpts[3],miniOpts[4]}) do b:Hide() end; rv:Hide(); mi:Hide() end
 -- four answers: the right one and three from your other words (or the lexicon)
@@ -1705,9 +1726,11 @@ function L.miniChoose(value)
  L.refreshMini()
  local function later()
   if mini.q~=q then return end
+  if L.reading() then C_Timer.After(.4,later) return end -- the association card is being read
   mini.cursor=pickNext(q.id); mini.q=nil; L.refreshMini(); if book:IsShown() then refresh() end
  end
- C_Timer.After(q.ok and .8 or 1.4,later)
+ local w=db.words[q.id]
+ C_Timer.After(q.ok and .8 or (w and w.note and 2.6 or 1.4),later)
 end
 function L.toggleMini(on)
  if on==nil then on=not mini:IsShown() end
@@ -2073,7 +2096,7 @@ refresh=function()
  book:SetScale(scale); card:SetScale(scale)
 end
 -- what Settings.lua builds its page from
-L.ui={C=C,W=W,button=button,fontString=fontString,nineSlice=nineSlice,segmented=L.segmented,setOn=setOn,settingsPage=settings,
+L.ui={C=C,W=W,button=button,fontString=fontString,nineSlice=nineSlice,segmented=L.segmented,setOn=setOn,settingsPage=settings,panel=panel,skinPanel=skinPanel,own=own,
  refresh=function() refresh() end,change=change}
 L.refresh=refresh
 -- set every button label again: text first drawn before its font loaded comes back

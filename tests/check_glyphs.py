@@ -13,7 +13,7 @@ assert set(cmap) == set(medium), 'Regular and Medium cover the same characters'
 # (a combining breve, a Greek capital pi, a soft hyphen). They show as a square there only.
 ALLOWED = {'\u0311', '\u03a0', '\u00ad'}
 missing = {}
-code = '\n'.join(re.sub(r'--.*$', '', line) for f in ('Language', 'Learning', 'Voice', 'WordLens', 'Settings') for line in (root / f'{f}.lua').read_text(encoding='utf-8').splitlines())
+code = '\n'.join(re.sub(r'--.*$', '', line) for f in ('Language', 'Learning', 'Voice', 'WordLens', 'Settings', 'Assoc', 'Hints') for line in (root / f'{f}.lua').read_text(encoding='utf-8').splitlines())
 # IPA transcriptions in WordLens.lua are drawn with the IPA font (Fonts/NotoSans-IPA.ttf)
 ipa = TTFont(root / 'Fonts' / 'NotoSans-IPA.ttf').getBestCmap()
 for ch in set(code):

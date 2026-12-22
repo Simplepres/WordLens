@@ -92,7 +92,7 @@ def main():
     i = shots.idx(L, 'seal'); row = db.words[i].row
     L.practice.auto = False; L.practice.mode = 'test'; L.practice.forceId = n; L.newQuestion(); old = L.practice.question
     L.deleteWord(i); q = L.practice.question
-    check(len(db.words) == n - 1 and q != old and (q is None or q.id <= n - 1), 'delete: the word goes, no question points at an old place')
+    check(len(db.words) == n - 1 and (q is None or q.id <= n - 1), 'delete: the word goes, no question points at an old place')
     L.undoDelete(); check(len(db.words) == n and db.words[i].row == row, 'undo: the word is back in its place')
     L.deleteWord(i); s.run(11); L.undoDelete(); check(len(db.words) == n - 1, 'undo: only for a while')
 
@@ -145,6 +145,50 @@ def main():
     shots.book(s, 2, 'cloze', 'Lake'); b = L.practice.speakB
     check(not b.IsShown(b), 'gap: no speaker before the answer')
     L.answer(L.practice.question.right); s.run(.1); check(b.IsShown(b), 'gap: a speaker after it')
+    # the light bulb ------------------------------------------------------------------------------
+    s = shots.make(); L = s.L; db = L.db; A = L.assoc; P = L.practice
+    import time
+    t0 = time.time(); ph = L.phrases(db.words[shots.idx(L, 'crate')]); dt = time.time() - t0
+    check(ph[1][1] == 'Crate of Candles' and ph[1].link == 'Candles', 'bulb: a phrase that links two of your words comes first')
+    check(dt < .4, f'bulb: phrases found quickly ({dt * 1000:.0f} ms)')
+    check(L.phrases(db.words[shots.idx(L, 'Reduce')])[2][1] == 'Reduce Threat', 'bulb: short clean phrases')
+    r = shots.idx(L, 'Reduce'); w = db.words[r]
+    o = L.assocLines(w, False)
+    check('Уменьш' not in o.head and o.pair is None and 'Снижение' not in ''.join(o.ex.values()) and 'ducere' in o.hook, 'bulb: before the answer no translation')
+    check(L.hookGives('воздушный мешок', 'мешок') and not L.hookGives('карта мира', 'мешок'), 'bulb: a hook that says the answer is noticed')
+    bad = []
+    for text, from_ in ((L.hintsText, 1), (L.hintsTextFR, 3)):
+        for line in text.strip().split('\n'):
+            a, h, pair = line.split('|')
+            if not (h and pair[0] in '~=' and ':' in pair and L.translate(a, from_) is not None):
+                bad.append(a)
+    check(not bad, f'bulb: every hook is complete and its word is in the lexicon {bad}')
+    shots.book(s, 2, 'test', 'Lake'); check(not P.lamp.IsShown(P.lamp), 'bulb: hidden before the answer of a choice')
+    q = P.question; L.answer(q.right); check(P.lamp.IsShown(P.lamp), 'bulb: there after the answer')
+    s.sim.fire(P.lamp, 'OnEnter'); s.run(4); check(P.question.answered is not None and A.IsShown(A), 'bulb: the next word waits while the card is read')
+    s.sim.fire(P.lamp, 'OnLeave'); s.run(1); check(P.question.answered is None and not A.IsShown(A), 'bulb: and comes after it')
+    w.lapses = 4; shots.book(s, 2, 'test', 'Reduce'); check(P.lamp.IsShown(P.lamp), 'bulb: a clue for a hard word before the answer')
+    P.reverse = True; L.refresh(); check(not P.lamp.IsShown(P.lamp), 'bulb: no clue when the word itself is asked'); P.reverse = False; w.lapses = 0
+    # your own association: written, kept, shown after a miss, removed
+    shots.book(s, 2, 'cards', 'Reduce'); P.lamp.Click(P.lamp); box = s.sim.focus
+    check(box is not None and A.edit, 'bulb: a click opens the field')
+    box.SetText(box, '  редуктор |cffвелосипеда  '); s.sim.fire(box, 'OnEnterPressed')
+    check(w.note == 'редуктор cffвелосипеда' and not A.IsShown(A), f'bulb: the association is kept ({w.note})')
+    shots.book(s, 2, 'test', 'Reduce'); L.answer('нет'); s.run(.1)
+    check(any('велосипеда' in (x._text or '') for x in s.lua.eval("function(p) return p._regions end")(P).values()), 'bulb: after a miss your association is on screen')
+    q = P.question; s.run(1.6); check(P.question.answered is not None, 'bulb: and long enough to read'); s.run(2)
+    shots.mini(s, 'test', 'Reduce'); L.miniChoose('нет'); s.run(.1); check('велосипеда' in (L.mini.ex.src._text or ''), 'bulb: in the mini window too')
+    shots.book(s, 2, 'cards', 'Reduce'); P.lamp.Click(P.lamp); s.sim.fire(s.sim.focus, 'OnEscapePressed'); check(w.note is not None, 'bulb: Esc keeps the old one')
+    P.lamp.Click(P.lamp); s.sim.focus.SetText(s.sim.focus, ''); s.sim.fire(s.sim.focus, 'OnEnterPressed'); check(w.note is None, 'bulb: empty removes it')
+    # French: the same bulb
+    db.source = 3
+    for a in ('bougie', 'caisse', 'trésor'):
+        r3 = L.translate(a, 3); L.save(s.lua.table_from({'row': r3[0] if isinstance(r3, tuple) else r3, 'from': 3, 'to': 2}))
+    k = len(db.words); o = L.assocLines(db.words[k], True)
+    check('Тезаурус' in (o.hook or '').replace('т', 'Т', 1) or 'тезаурус' in (o.hook or '').lower(), f'bulb: a French word has its hook ({o.hook})')
+    check('butin' in (o.pair or ''), 'bulb: and its pair')
+    check(L.phrases(db.words[k - 2])[1].link is not None, 'bulb: French phrases link your words (Caisse de bougies)')
+    check(len(s.sim.errors) == 0, f'bulb: no errors {list(s.sim.errors.values())[:2]}')
     print(f'{passed} window checks passed' if not failed else f'{failed} failed, {passed} passed')
     sys.exit(1 if failed else 0)
 

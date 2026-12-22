@@ -12,7 +12,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent / 'WordLens'
 fail = 0
-for name in ('Language', 'Learning', 'Voice', 'WordLens', 'Settings'):
+for name in ('Language', 'Learning', 'Voice', 'WordLens', 'Settings', 'Assoc'):
     src = root / f'{name}.lua'
     text = src.read_text()
     names = set(re.findall(r'^local\s+(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)', text, re.M))
