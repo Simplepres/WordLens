@@ -65,7 +65,7 @@ def main():
     for i in range(1, 6):
         L.onbPanel.i = i; run(f'onboarding step {i}', L.onbDraw)
     run('quest words', L.showQuestWords, 'Bring me ten wolf pelts from the forest. The wolves are hungry this winter.')
-    run('header', L.headerLine, 'EN', 'RU')
+    run('header', L.updateHeader)
     run('goal ring', L.updateGoalRing)
     if errors:
         print('\n'.join(errors[:20])); print(f'FAIL {len(errors)} of {runs}'); sys.exit(1)

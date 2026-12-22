@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""The windows in the simulator (wowsim.py): real sizes, a clock, the voice.
+
+    python3 tests/test_windows.py
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import shots
+
+passed = failed = 0
+
+
+def check(ok, what):
+    global passed, failed
+    if ok:
+        passed += 1
+    else:
+        failed += 1; print('FAIL', what)
+
+
+def main():
+    # every window draws, no button label is cut, the simulator knows every method used
+    s = shots.make()
+    cut = s.lua.eval('''function(f) local out={}
+      local function walk(o) if not o._shown then return end
+        if o.label and o._kind=='Button' and o.label._text~='' and o.label._shown and o.label:IsTruncated() then out[#out+1]=o.label._text end
+        for _,k in ipairs(o._kids) do walk(k) end end walk(f) return table.concat(out,' | ') end''')
+    for name, draw in shots.SHOTS.items():
+        for f in draw(s):
+            c = cut(f)
+            check(c == '', f'{name}: cut label {c!r}')
+        s.L.book.Hide(s.L.book); s.L.mini.Hide(s.L.mini)
+    check(not dict(s.sim.unknown), f'methods the simulator does not know: {dict(s.sim.unknown)}')
+    check(len(s.sim.errors) == 0, f'errors caught by the addon: {list(s.sim.errors.values())[:3]}')
+
+    # the voice ---------------------------------------------------------------------------
+    s = shots.make(); L, sim, V = s.L, s.sim, s.L.voice
+    said = lambda: list(sim.spoken.values())
+    L.speak('Lake', 1)
+    check(said()[-1].text == 'Lake' and said()[-1].volume == 100 and said()[-1].id == 0, 'voice: English text with an English voice, full volume')
+    s.run(.3); check(V.status == 'playing', 'voice: playing once the game says so')
+    s.run(1); check(V.status == 'done', 'voice: done')
+    L.speak('озеро', 2); check(said()[-1].id == 1, 'voice: Russian text with a Russian voice'); s.run(1.2)
+    L.speak('Уменьшить / снизить', 2); check(said()[-1].text == 'Уменьшить, снизить', 'voice: a slash is a pause'); s.run(1.2)
+    # the game's helper with its stuck queue is never used
+    s.lua.execute("TextToSpeech_Speak = function() error('the helper must not be used') end")
+    n = len(said()); L.speak('Lake', 1); check(len(said()) == n + 1, 'voice: the game helper is not used'); s.run(.3)
+    n = len(said()); L.speak('candle', 1); s.run(.2)
+    check(len(said()) == n + 1 and said()[-1].text == 'candle' and sim.stopped == 1, 'voice: a new word cuts the previous one'); s.run(1.2)
+    # a voice that fails: the next one for the language
+    sim.voices = s.lua.eval("{{voiceID=7,name='Ava (Premium)'},{voiceID=0,name='Samantha'},{voiceID=9,name='Daniel (French)'}}")
+    sim.ttsMode = s.lua.eval("function(id) return id==7 and 13 or 'ok' end")
+    n = len(said()); L.speak('Lake', 1); s.run(.6)
+    check([x.id for x in said()[n:]] == [7, 0] and V.status == 'playing', 'voice: a broken voice is replaced by the next'); s.run(1)
+    check(V.forLanguage(3)[1].name == 'Daniel (French)' and len(V.forLanguage(1)) == 2, 'voice: Daniel (French) is a French voice only')
+    r = L.speak('озеро', 2); check(r[0] is False and 'русского' in r[1], 'voice: no Russian voice is said, not mumbled')
+    sim.ttsMode = s.lua.eval("function() return 'silent' end")
+    L.speak('Lake', 1); s.run(3.2); check(V.status == 'silent', 'voice: no answer from the game is noticed')
+    sim.ttsMode = None
+    sim.voices = s.lua.eval('{}'); r = L.speak('Lake', 1); check(r[0] is False, 'voice: no voices at all')
+    s.g.SlashCmdList.WORDLENS('voice'); check(any('голосов в системе: 0' in m for m in sim.chat.values()), '/wl voice reports')
+    sim.voices = None
+    a = V.label(1); sim.voices = s.lua.eval("{{voiceID=0,name='Samantha'},{voiceID=3,name='Alex'}}"); V.next(1)
+    check(V.label(1) != a and L.db.voice[1] == 'Alex', 'voice: the next voice is chosen and kept'); s.run(1.2)
+
+    # radio: word, then the translation, then the next word
+    sim.voices = None; n = len(said())
+    shots.mini(s, 'radio'); L.radioStart(); s.run(4)
+    ids = [x.id for x in said()[n:]]
+    check(ids[-1] == 1 and 0 in ids, f'radio: the word, then its translation {ids}')
+    L.mini.Hide(L.mini); s.run(5); n = len(said()); s.run(8); check(len(said()) == n, 'radio: silent once the window is closed')
+
+    # settings: every row can be clicked round and redraws -----------------------------------
+    s = shots.make(); L = s.L
+    for t in (1, 2, 3):
+        L.settingsTab(t); L.open(4)
+        for r in list(L.settingRows.values()):
+            b = r.b
+            if r[1] == t and b.IsShown(b):
+                before = r.get()
+                for _ in range(5):
+                    b.Click(b)
+                L.settingsTab(t); L.open(4)
+                check(isinstance(before, bool) == isinstance(r.get(), bool), f'settings row {r[2]!r}')
+    L.onbPanel.Hide(L.onbPanel)
+
+    # deleting a word and taking it back ------------------------------------------------------
+    s = shots.make(); L = s.L; db = L.db
+    n = len(db.words); L.open(1)
+    i = shots.idx(L, 'seal'); row = db.words[i].row
+    L.practice.auto = False; L.practice.mode = 'test'; L.practice.forceId = n; L.newQuestion(); old = L.practice.question
+    L.deleteWord(i); q = L.practice.question
+    check(len(db.words) == n - 1 and q != old and (q is None or q.id <= n - 1), 'delete: the word goes, no question points at an old place')
+    L.undoDelete(); check(len(db.words) == n and db.words[i].row == row, 'undo: the word is back in its place')
+    L.deleteWord(i); s.run(11); L.undoDelete(); check(len(db.words) == n - 1, 'undo: only for a while')
+
+    # one click, one answer; the next word comes by itself
+    shots.book(s, 2, 'test', 'Lake'); q = L.practice.question
+    L.answer(q.right); s.run(.3); check(L.practice.question.answered == q.right, 'choice: the answer is shown'); s.run(1)
+    check(L.practice.question.answered is None, 'choice: the next word by itself')
+    # the gap exercise does not say its answer
+    shots.book(s, 2, 'cloze', 'Lake'); b = L.practice.speakB
+    check(not b.IsShown(b), 'gap: no speaker before the answer')
+    L.answer(L.practice.question.right); s.run(.1); check(b.IsShown(b), 'gap: a speaker after it')
+    print(f'{passed} window checks passed' if not failed else f'{failed} failed, {passed} passed')
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == '__main__':
+    main()

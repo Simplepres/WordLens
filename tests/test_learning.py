@@ -156,8 +156,6 @@ def main():
     check(toasted().count('Цель на сегодня выполнена') == 1, 'goal: reached -> one toast')
     L.grade(1, True)
     check(toasted().count('Цель на сегодня выполнена') == 1, 'goal: only once a day')
-    line = L.headerLine('EN', 'RU')
-    check('3 / 3|r сегодня' in line, f'header shows the goal ({line!r})')
 
     # dictionary: search and filters (the page frame is an upvalue of drawList)
     getup = lua.eval('debug.getupvalue')
