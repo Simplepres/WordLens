@@ -1,1551 +1,13 @@
--- WordLens: hold a key, point at text, see the word highlighted with its translation,
--- other meanings and examples from the game. Save words, review them as cards or a test.
+-- The windows: hover card, book, mini window, flights, onboarding, and finding text under the cursor.
+-- Part of WordLens: shares the addon table L with the other files (see README, «Устройство»).
 local _,L=...
 local db
-local langs={'EN','RU','FR'}
-local langNames={'английский','русский','французский'}
-local locale=({ruRU=2,frFR=3})[GetLocale()] or 1
-local keys={IsAltKeyDown,IsControlKeyDown,IsShiftKeyDown}
-local keyNames={'Alt','Ctrl','Shift'}
--- Bundled Geist (OFL): the client's own font file lacks some of the characters shown
--- (·, —, accents, Cyrillic in some clients) and a font file never falls back to another.
-local FONT='Interface\\AddOns\\WordLens\\Fonts\\Geist-Regular.ttf'
-local FONT_MEDIUM='Interface\\AddOns\\WordLens\\Fonts\\Geist-Medium.ttf'
-local FONT_IPA='Interface\\AddOns\\WordLens\\Fonts\\NotoSans-IPA.ttf'
--- Fonts are loaded during the loading screen, not on the first hover (where the first
--- card would be measured before its font is ready and redraw a moment later).
-do
- local warm=CreateFrame('Frame',nil,UIParent); warm:SetSize(1,1); warm:SetPoint('TOPLEFT',-100,100); warm:SetAlpha(0)
- for _,file in ipairs({FONT,FONT_MEDIUM,FONT_IPA}) do
-  for _,size in ipairs({10,11,12,13,14,15,17,19,24,30}) do
-   local t=warm:CreateFontString(nil,'OVERLAY'); t:SetFont(file,size,''); t:SetText('Aa Яя Éé 0 ɛɔʁʃˈ'); t:SetPoint('TOPLEFT')
-  end
- end
-end
-
--- Text helpers ----------------------------------------------------------------------
-local accents={}
-local upper='АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯÀÂÄÆÇÉÈÊËÎÏÔÖÙÛÜŸŒ'
-local lower='абвгдеёжзийклмнопрстуфхцчшщъыьэюяàâäæçéèêëîïôöùûüÿœ'
-for i=1,#upper,2 do accents[upper:sub(i,i+1)]=lower:sub(i,i+1) end
--- Same fold as tools/build_examples.py and the sort order of L.index.
-local function fold(s)
- return (s:gsub('[A-Z]',string.lower):gsub('[\194-\223][\128-\191]',accents))
-end
-local function split(s) return {strsplit('\t',s)} end
-local function field(row,lang) return split(row)[lang] end
--- Game text without its escape codes: colours, |n line breaks, icons, links, ||, NBSP.
-local function plain(s)
- return (s:gsub('|cn[^:]+:',''):gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r',''):gsub('|n','\n'):gsub('|T.-|t',''):gsub('|A.-|a',''):gsub('|H.-|h(.-)|h','%1'):gsub('|K.-|k','?'):gsub('|W',''):gsub('|w',''):gsub('||','|'):gsub('\194\160',' '):gsub('\226\128\175',' '))
-end
-
--- Helper to index tab-separated EN/RU/FR lines without overwriting earlier entries.
-local function loadDict(blob)
- local t={{},{},{}}
- for line in blob:gmatch('[^\n]+') do
-  local parts=split(line)
-  if #parts>=3 then
-   for lang=1,3 do
-    local k=fold(parts[lang]):gsub('’',"'")
-    if k~='' and not t[lang][k] then t[lang][k]=line end
-   end
-  end
- end
- return t
-end
-
--- Everyday words and menu terms the game data lacks or translates oddly (checked first).
-local basic=loadDict([[
-Damage	Урон	Dégâts
-Armor	Броня	Armure
-Strength	Сила	Force
-Agility	Ловкость	Agilité
-Intellect	Интеллект	Intelligence
-Stamina	Выносливость	Endurance
-Spirit	Дух	Esprit
-Requires Level	Требуется уровень	Niveau requis
-Sell Price	Цена продажи	Prix de vente
-Binds when equipped	Становится персональным при надевании	Lié quand équipé
-Binds when picked up	Становится персональным при поднятии	Lié quand ramassé
-Accept	Принять	Accepter
-Decline	Отклонить	Refuser
-Quest Log	Журнал заданий	Journal des quêtes
-Sword	Меч	Épée
-Kill	Убить	Tuer
-Slain	Убито	Tué
-Bring	Принести	Apporter
-Collect	Собрать	Ramasser
-Find	Найти	Trouver
-Return	Вернуться	Retourner
-Speak	Говорить	Parler
-Talk	Поговорить	Discuter
-Deliver	Доставить	Livrer
-Defeat	Победить	Vaincre
-Gather	Собирать	Récolter
-Travel	Путешествовать	Voyager
-Report	Доложить	Faire un rapport
-Destroy	Уничтожить	Détruire
-Search	Искать	Chercher
-Protect	Защищать	Protéger
-Recover	Вернуть	Récupérer
-Boar	Кабан	Sanglier
-Wild	Дикий	Sauvage
-Forest	Лес	Forêt
-North	Север	Nord
-South	Юг	Sud
-West	Запад	Ouest
-East	Восток	Est
-Near	Рядом с	Près de
-Behind	Позади	Derrière
-Between	Между	Entre
-With	С	Avec
-From	Из	De
-Meat	Мясо	Viande
-Hide	Шкура	Peau
-Reward	Награда	Récompense
-Help	Помощь	Aide
-Wolf	Волк	Loup
-Chest	Грудь	Torse
-Head	Голова	Tête
-Health	Здоровье	Vie
-Level	Уровень	Niveau
-Backpack	Рюкзак	Sac à dos
-Yes	Да	Oui
-No	Нет	Non
-Settings	Настройки	Paramètres
-Graphics	Графика	Graphismes
-General	Общие	Général
-Advanced	Дополнительно	Avancé
-Enable	Включить	Activer
-Disable	Отключить	Désactiver
-Display	Отобразить	Afficher
-High	Высокий	Élevé
-Shadow	Тень	Ombre
-Without	Без	Sans
-Go	Идти	Aller
-Screen	Экран	Écran
-Reduces	Уменьшает	Réduit
-]])
-
--- English core (English.lua): the most frequent words of the game's English texts, contractions
--- and phrasal verbs. Checked first for English text, because in Lexicon.lua many of these
--- words are UI labels ("More" = «Подробностей», "Your" = «Ваш питомец»).
-local core=loadDict(L.englishCore or '')
-L.englishCore=nil
-
--- Extended vocabulary (checked after Lexicon.lua, before statistical L.auto):
--- multi-word French/UI expressions, menu terms, everyday verbs, adjectives, and short function words.
-local extra=loadDict([[
-Health Point	Очко здоровья	Point de vie
-Health Points	Очки здоровья	Points de vie
-Mana Points	Очки маны	Points de mana
-Cooldown	Время восстановления	Temps de recharge
-Game Menu	Главное меню	Menu du jeu
-Exit Game	Выйти из игры	Quitter le jeu
-Return to Game	Вернуться в игру	Retour au jeu
-Quest Log	Журнал заданий	Journal de quêtes
-Spellbook	Книга заклинаний	Livre de sorts
-Adventure Guide	Путеводитель по приключениям	Guide de l'aventurier
-Action Bar	Панель команд	Barre d'action
-Action Bars	Панели команд	Barres d'action
-ActionBars	Панели команд	Barres d'action
-Key Bindings	Назначение клавиш	Raccourcis clavier
-Keybindings	Назначение клавиш	Raccourcis
-Windowed	Оконный	Fenêtré
-Windowed Mode	Оконный режим	Mode fenêtré
-Fullscreen	Полноэкранный	Plein écran
-Borderless	Без рамки	Sans bordure
-Vertical Sync	Вертикальная синхронизация	Synchronisation verticale
-Graphics Quality	Качество графики	Qualité graphique
-View Distance	Дальность видимости	Distance d'affichage
-Render Scale	Масштаб прорисовки	Échelle de rendu
-Ambient Occlusion	Затенение окружения	Occlusion ambiante
-Texture Resolution	Разрешение текстур	Résolution des textures
-Spell Density	Плотность заклинаний	Densité des sorts
-Particle Density	Плотность частиц	Densité des particules
-Shadow Quality	Качество теней	Qualité des ombres
-Liquid Detail	Качество воды	Détail des liquides
-Environment Detail	Детализация окружения	Détail de l'environnement
-Ground Clutter	Плотность травы	Densité du sol
-Outline Mode	Режим контура	Mode contour
-Projected Textures	Проецирование текстур	Textures projetées
-By Default	По умолчанию	Par défaut
-Left Click	Левый клик	Clic gauche
-Right Click	Правый клик	Clic droit
-Middle Click	Средний клик	Clic milieu
-Drag and Drop	Перетаскивание	Glisser-déposer
-UI Scale	Масштаб интерфейса	Échelle de l'interface
-Scaling	Масштабирование	Mise à l'échelle
-Interact Key	Клавиша взаимодействия	Touche d'interaction
-Auto Loot	Автоматический сбор добычи	Fouille automatique
-Click-to-Move	Перемещение по клику	Déplacement au clic
-Online	В сети	En ligne
-Offline	Не в сети	Hors ligne
-In Combat	В бою	En combat
-Out of Combat	Вне боя	Hors combat
-Subtitles	Субтитры	Sous-titres
-Text to Speech	Озвучивание текста	Synthèse vocale
-Voice Chat	Голосовой чат	Discussion vocale
-Combat Text	Текст боя	Texte de combat
-Nameplates	Индикаторы здоровья	Barres de nom
-Unit Names	Имена персонажей	Noms des unités
-Raid Frames	Рейдовые рамки	Cadres de raid
-Chat Window	Окно чата	Fenêtre de discussion
-Damage Taken	Полученный урон	Dégâts subis
-Damage Dealt	Нанесённый урон	Dégâts infligés
-Healing Received	Полученное исцеление	Soins reçus
-Movement Speed	Скорость передвижения	Vitesse de déplacement
-Hit Rating	Рейтинг меткости	Score de toucher
-Critical Strike	Критический удар	Coup critique
-Ranged	Дальний бой	À distance
-Melee	Ближний бой	Au corps à corps
-Real Time	В реальном времени	En temps réel
-Per Second	В секунду	Par seconde
-In Progress	В процессе	En cours
-About	О программе	À propos
-Instead of	Вместо	Au lieu de
-Thanks to	Благодаря	Grâce à
-In order to	Чтобы	Afin de
-Because	Потому что	Parce que
-Everyone	Все	Tout le monde
-Of course	Конечно	Bien sûr
-Okay	Хорошо	D'accord
-At the bottom	Внизу	En bas
-At the top	Вверху	En haut
-On the left	Слева	À gauche
-On the right	Справа	À droite
-In the center	По центру	Au centre
-Lower down	Ниже	Plus bas
-Higher up	Выше	Plus haut
-Later	Позже	Plus tard
-Right away	Сразу	Tout de suite
-Again	Снова	À nouveau
-Not at all	Совсем нет	Pas du tout
-At least	По крайней мере	Au moins
-At most	Максимум	Au plus
-As soon as	Как только	Dès que
-Even if	Даже если	Même si
-The	(артикль)	Le
-The (fem.)	(артикль ж. р.)	La
-The (pl.)	(артикль мн. ч.)	Les
-A	Один / (артикль)	Un
-An	Одна / (артикль)	Une
-Some	Некоторые / (артикль)	Des
-Of the	Из / (предлог + артикль)	Du
-To the	К / в (предлог + артикль)	Au
-To the (pl.)	К / в (мн. ч.)	Aux
-Of	Из / о / (род. падеж)	De
-To	К / в / на	À
-In	В	Dans
-In / into	В / на	En
-On	На	Sur
-Under	Под	Sous
-By	Через / от / (кем)	Par
-For	Для / за	Pour
-Without	Без	Sans
-Toward	К / по направлению к	Vers
-At	В / у / на	À
-At / near	У / в	Chez
-Against	Против	Contre
-Before	До / перед	Avant
-After	После	Après
-During	Во время	Pendant
-Since	С (тех пор)	Depuis
-Until	До / пока не	Jusque
-Into	В (внутрь)	Dedans
-Onto	На (поверхность)	Dessus
-Upon	На / при	Sur
-Through	Через / сквозь	Travers
-Across	Через / поперёк	À travers
-Within	В пределах / внутри	Au sein de
-Above	Выше / над	Au-dessus
-Below	Ниже / под	En dessous
-Over	Над / поверх	Par-dessus
-Around	Вокруг / около	Autour
-Along	Вдоль	Le long de
-Among	Среди	Parmi
-According to	Согласно / по	Selon
-Despite	Несмотря на	Malgré
-Except	Кроме	Sauf
-Outside	Вне / снаружи	Hors
-And	И	Et
-Or	Или	Ou
-Where	Где / куда	Où
-But	Но	Mais
-Therefore	Итак / следовательно	Donc
-Because / for	Потому что / ибо	Car
-Neither / nor	Ни	Ni
-That	Что / который	Que
-Who	Кто / который	Qui
-What	Что	Quoi
-Whose / of which	Чей / о котором	Dont
-If	Если	Si
-When	Когда	Quand
-As / like	Как	Comme
-When / while	Когда / в то время как	Lorsque
-Since / as	Поскольку	Puisque
-While	Пока	Tandis que
-This	Этот / это	Ce
-This (before vowel)	Этот	Cet
-This (fem.)	Эта	Cette
-These	Эти	Ces
-Those	Те	Ceux
-The one (m.)	Тот	Celui
-The one (f.)	Та	Celle
-Those (f.)	Те (ж. р.)	Celles
-I	Я	Je
-You (sg.)	Ты	Tu
-He / it	Он	Il
-She / it	Она	Elle
-One / we	Мы / (безличн.)	On
-We	Мы	Nous
-You	Вы	Vous
-They	Они	Ils
-They (f.)	Они (ж. р.)	Elles
-Me	Меня / мне	Me
-You (obj.)	Тебя / тебе	Te
-Oneself	Себя / себе	Se
-Him / her (to)	Ему / ей	Lui
-Them (to)	Им	Leur
-Their	Их	Leurs
-My	Мой	Mon
-My (f.)	Моя	Ma
-My (pl.)	Мои	Mes
-Your (sg.)	Твой	Ton
-Your (sg. f.)	Твоя	Ta
-Your (sg. pl.)	Твои	Tes
-His / her / its	Его / её	Son
-His / her (f.)	Его / её (ж. р.)	Sa
-His / her (pl.)	Его / её (мн. ч.)	Ses
-Our	Наш	Notre
-Our (pl.)	Наши	Nos
-Your	Ваш	Votre
-Your (pl.)	Ваши	Vos
-Me (stressed)	Меня / я	Moi
-You (stressed)	Тебя / ты	Toi
-Self	Себя	Soi
-Them	Их / они	Eux
-It	Оно / это	Cela
-Its	Его / её	Son
-Not	Не	Ne
-Not (neg.)	Не / шаг	Pas
-More	Больше / ещё	Plus
-Never	Никогда	Jamais
-Nothing	Ничего	Rien
-Nobody	Никто	Personne
-Always	Всегда	Toujours
-Still / again	Ещё / снова	Encore
-Already	Уже	Déjà
-Also	Также / тоже	Aussi
-Too	Тоже / слишком	Trop
-Very	Очень	Très
-Little / few	Мало / немного	Peu
-Much / many	Много	Beaucoup
-Enough	Достаточно	Assez
-Well	Хорошо	Bien
-Badly	Плохо	Mal
-Better	Лучше	Mieux
-Worse	Хуже	Pire
-Less	Меньше	Moins
-Most	Наиболее / большинство	Plupart
-Least	Наименее	Moindre
-All / everything	Всё / весь	Tout
-All (pl.)	Все	Tous
-All (f.)	Вся	Toute
-All (f. pl.)	Все (ж. р.)	Toutes
-Other	Другой	Autre
-Others	Другие	Autres
-Same	Тот же / сам	Même
-Same (pl.)	Те же	Mêmes
-Each	Каждый	Chaque
-Every	Каждый / всякий	Tout
-Some / a few	Некоторый	Quelque
-Several	Несколько	Plusieurs
-None / no	Никакой	Aucun
-None (f.)	Никакая	Aucune
-Certain	Определённый	Certain
-Here	Здесь / сюда	Ici
-There	Там / туда	Là
-Now	Сейчас / теперь	Maintenant
-Soon	Скоро	Bientôt
-Late	Поздно	Tard
-Early	Рано	Tôt
-Often	Часто	Souvent
-Sometimes	Иногда	Parfois
-Only	Только	Seulement
-Exclusively	Исключительно	Uniquement
-Currently	В данный момент	Actuellement
-Previously	Ранее	Précédemment
-Automatically	Автоматически	Automatiquement
-Manually	Вручную	Manuellement
-Immediately	Немедленно	Immédiatement
-Instead	Вместо этого	Plutôt
-Then / next	Затем / далее	Ensuite
-Then / so	Тогда / значит	Alors
-Thus / so	Таким образом	Ainsi
-However	Однако	Cependant
-Yet	Тем не менее	Pourtant
-Finally	Наконец	Enfin
-Almost	Почти	Presque
-About / approx.	Около / примерно	Environ
-How	Как	Comment
-Why	Почему / зачем	Pourquoi
-How much	Сколько	Combien
-Which	Какой / который	Quel
-Which (f.)	Какая	Quelle
-Which (pl.)	Какие	Quels
-Which (f. pl.)	Какие (ж. р.)	Quelles
-Here is	Вот	Voici
-There is	Вот (там)	Voilà
-Something	Что-то	Quelque chose
-Someone	Кто-то	Quelqu'un
-Setting	Настройка / параметр	Paramètre
-Option	Параметр / опция	Option
-Window	Окно	Fenêtre
-Panel	Панель	Panneau
-Tab	Вкладка	Onglet
-Button	Кнопка	Bouton
-Checkbox	Флажок / поле	Case
-Cursor	Курсор	Curseur
-Bar	Панель / полоса	Barre
-Row	Строка	Ligne
-Column	Столбец	Colonne
-List	Список	Liste
-Grid	Сетка	Grille
-Frame	Рамка / окно	Cadre
-Border	Граница / рамка	Bordure
-Background	Фон	Fond
-Backdrop	Задний план	Arrière-plan
-Screen	Экран	Écran
-Display (n.)	Отображение	Affichage
-Resolution	Разрешение	Résolution
-Scale	Масштаб	Échelle
-Size	Размер	Taille
-Width	Ширина	Largeur
-Height	Высота	Hauteur
-Opacity	Непрозрачность	Opacité
-Transparency	Прозрачность	Transparence
-Color	Цвет	Couleur
-Colour	Цвет	Couleur
-Font	Шрифт	Police
-Text	Текст	Texte
-Title	Заголовок / название	Titre
-Name	Имя / название	Nom
-Description	Описание	Description
-Tooltip	Подсказка	Infobulle
-Tooltip (hyph.)	Подсказка	Info-bulle
-Icon	Значок	Icône
-Image	Изображение	Image
-Graphic	Графика	Graphisme
-Quality	Качество	Qualité
-Detail	Детализация / деталь	Détail
-Density	Плотность	Densité
-Distance	Дальность / дистанция	Distance
-Shadows	Тени	Ombres
-Texture	Текстура	Texture
-Effect	Эффект	Effet
-Particle	Частица	Particule
-Light	Свет	Lumière
-Liquid	Жидкость	Liquide
-Environment	Окружение	Environnement
-Scenery	Декорации / пейзаж	Décor
-Ground	Земля / поверхность	Sol
-Refresh rate	Частота обновления	Rafraîchissement
-Rate	Частота / скорость	Fréquence
-Framerate	Частота кадров	Images par seconde
-FPS	Кадры в секунду	IPS
-Latency	Задержка	Latence
-Memory	Память	Mémoire
-Performance	Производительность	Performance
-Hardware	Оборудование	Matériel
-Software	Программное обеспечение	Logiciel
-Server	Сервер	Serveur
-Account	Учётная запись	Compte
-Profile	Профиль	Profil
-Target	Цель	Cible
-Ally	Союзник	Allié
-Enemy	Противник	Ennemi
-Group	Группа	Groupe
-Friend	Друг	Ami
-Chat	Чат / общение	Discussion
-Channel	Канал	Canal
-Message	Сообщение	Message
-Voice	Голос	Voix
-Key	Клавиша	Touche
-Shortcut	Сочетание клавиш	Raccourci
-Keybind	Назначение клавиши	Raccourci clavier
-Hotkey	Горячая клавиша	Touche de raccourci
-Keyboard	Клавиатура	Clavier
-Mouse	Мышь	Souris
-Click	Клик / нажатие	Clic
-Scroll wheel	Колесо прокрутки	Molette
-Camera	Камера	Caméra
-Angle	Угол	Angle
-Zoom	Приближение / зум	Zoom
-Sensitivity	Чувствительность	Sensibilité
-Movement	Движение	Mouvement
-Motion	Перемещение	Déplacement
-Direction	Направление	Direction
-Position	Положение	Position
-Center	Центр	Centre
-Middle	Середина	Milieu
-Corner	Угол	Coin
-Edge	Край	Bord
-Start	Начало	Début
-End	Конец	Fin
-Exit	Выход	Sortie
-Search (n.)	Поиск	Recherche
-Filter	Фильтр	Filtre
-Sort	Сортировка	Tri
-Order	Порядок	Ordre
-Category	Категория	Catégorie
-Section	Раздел	Section
-Configuration	Конфигурация	Configuration
-Adjustment	Регулировка	Réglage
-Save (n.)	Сохранение	Sauvegarde
-Modification	Изменение	Modification
-Change	Изменение	Changement
-Value	Значение	Valeur
-Number	Число / номер	Nombre
-Percentage	Процент	Pourcentage
-Time	Время	Temps
-Duration	Длительность	Durée
-Second	Секунда	Seconde
-Minute	Минута	Minute
-Hour	Час	Heure
-Day	День	Jour
-Rank	Ранг / звание	Rang
-Point	Очко / пункт	Point
-Points	Очки / пункты	Points
-Energy	Энергия	Énergie
-Power	Сила / мощь	Puissance
-Heal	Исцеление	Soin
-Spell	Заклинание	Sort
-Ability	Способность	Capacité
-Skill	Навык	Compétence
-Quest	Задание	Quête
-Item	Предмет	Objet
-Equipment	Экипировка	Équipement
-Weapon	Оружие	Arme
-Shield	Щит	Bouclier
-Bag	Сумка	Sac
-Slot	Ячейка / слот	Emplacement
-Bank	Банк	Banque
-Zone	Зона	Zone
-Region	Регион	Région
-World	Мир	Monde
-Dungeon	Подземелье	Donjon
-Arena	Арена	Arène
-Attack	Атака	Attaque
-Defense	Защита	Défense
-Dodge	Уклонение	Esquive
-Parry	Парирование	Parade
-Block	Блокирование	Blocage
-Resistance	Сопротивление	Résistance
-Loot	Добыча	Butin
-Experience	Опыт	Expérience
-Reputation	Репутация	Réputation
-Currency	Валюта	Monnaie
-Gold	Золото	Or
-Silver	Серебро	Argent
-Copper	Медь	Cuivre
-Price	Цена	Prix
-Cost	Стоимость	Coût
-Limit	Ограничение / предел	Limite
-Maximum	Максимум	Maximum
-Minimum	Минимум	Minimum
-Style	Стиль	Style
-Type	Тип	Type
-Format	Формат	Format
-Version	Версия	Version
-Error	Ошибка	Erreur
-Warning	Предупреждение	Avertissement
-Alert	Оповещение	Alerte
-Confirmation	Подтверждение	Confirmation
-Success	Успех	Succès
-Failure	Неудача	Échec
-Status	Статус	Statut
-State	Состояние	État
-Progress	Прогресс	Progrès
-Progression	Прогресс	Progression
-Result	Результат	Résultat
-Action	Действие	Action
-Control	Управление / контроль	Contrôle
-Command	Команда	Commande
-Management	Управление	Gestion
-Access	Доступ	Accès
-Link	Ссылка	Lien
-Input	Ввод	Entrée
-Preview	Предпросмотр	Aperçu
-Example	Пример	Exemple
-Tip	Совет	Conseil
-Hint	Подсказка / совет	Astuce
-Information	Информация	Information
-Statistics	Статистика	Statistiques
-Data	Данные	Données
-History	История	Historique
-Journal	Журнал / дневник	Journal
-Book	Книга	Livre
-Guide	Руководство	Guide
-Page	Страница	Page
-Addon	Модификация (аддон)	Addon
-Addons	Модификации (аддоны)	Addons
-Extension	Расширение / аддон	Extension
-Extensions	Расширения / аддоны	Extensions
-Macro	Макрос	Macro
-Key (obj.)	Ключ	Clé
-Be	Быть	Être
-Have	Иметь	Avoir
-Do / make	Делать	Faire
-Go	Идти / перейти	Aller
-Can	Мочь	Pouvoir
-Want	Хотеть	Vouloir
-Must	Долженствовать	Devoir
-Know	Знать	Savoir
-See	Видеть	Voir
-Come	Приходить	Venir
-Take	Брать	Prendre
-Give	Давать	Donner
-Put / set	Класть / ставить	Mettre
-Hold	Удерживать	Tenir
-Render / restore	Делать / возвращать	Rendre
-Leave / let	Оставлять / позволять	Laisser
-Pass	Проходить	Passer
-Stay	Оставаться	Rester
-Become	Становиться	Devenir
-Follow	Следовать	Suivre
-Confirm	Подтвердить	Valider
-Search (v.)	Искать	Rechercher
-Hide (v.)	Скрыть	Masquer
-Conceal	Спрятать	Cacher
-Open	Открыть	Ouvrir
-Close	Закрыть	Fermer
-Quit	Выйти	Quitter
-Cancel	Отменить	Annuler
-Apply	Применить	Appliquer
-Approve	Подтвердить	Confirmer
-Reset	Сбросить	Réinitialiser
-Restore	Восстановить	Restaurer
-Save	Сохранить	Enregistrer
-Save (backup)	Сохранить	Sauvegarder
-Delete	Удалить	Supprimer
-Erase	Стереть	Effacer
-Add	Добавить	Ajouter
-Remove	Убрать / удалить	Retirer
-Modify	Изменить	Modifier
-Change (v.)	Сменить	Changer
-Choose	Выбрать	Choisir
-Select	Выбрать	Sélectionner
-Set / define	Задать / определить	Définir
-Adjust	Настроить / отрегулировать	Régler
-Tune	Настроить	Ajuster
-Control (v.)	Управлять	Contrôler
-Manage	Управлять	Gérer
-Use	Использовать	Utiliser
-Allow	Позволять / разрешать	Permettre
-Prevent	Предотвращать	Empêcher
-Click	Нажать (кликнуть)	Cliquer
-Hold down	Удерживать	Maintenir
-Press	Нажать	Appuyer
-Drag	Перетаскивать	Glisser
-Move	Перемещать	Déplacer
-Turn	Поворачивать	Tourner
-Invert	Инвертировать	Inverser
-Lock	Заблокировать	Verrouiller
-Unlock	Разблокировать	Déverrouiller
-Block (v.)	Блокировать	Bloquer
-Unblock	Разблокировать	Débloquer
-Launch / cast	Запустить / применить	Lancer
-Stop	Остановить	Arrêter
-Start (v.)	Начать / запустить	Démarrer
-Resume	Возобновить	Reprendre
-Restart	Перезапустить	Redémarrer
-Reload	Перезагрузить	Recharger
-Filter (v.)	Фильтровать	Filtrer
-Sort (v.)	Сортировать	Trier
-Copy	Копировать	Copier
-Paste	Вставить	Coller
-Bind / link	Привязать	Lier
-Unbind	Отвязать	Détacher
-Assign	Назначить	Assigner
-Attribute	Присвоить	Attribuer
-Replace	Заменить	Remplacer
-Reduce	Уменьшить / снизить	Réduire
-Increase	Увеличить	Augmenter
-Decrease	Уменьшить	Diminuer
-Improve	Улучшить	Améliorer
-Inflict / deal	Наносить	Infliger
-Suffer / take	Получать (урон)	Subir
-Heal (v.)	Исцелять	Soigner
-Cure	Лечить	Guérir
-Consume	Расходовать	Consommer
-Gain / win	Получать / выигрывать	Gagner
-Lose	Терять	Perdre
-Obtain	Получить	Obtenir
-Receive	Получать	Recevoir
-Send	Отправить	Envoyer
-Reply	Ответить	Répondre
-Join	Присоединиться	Rejoindre
-Invite	Пригласить	Inviter
-Create	Создать	Créer
-Build	Построить	Construire
-Equip	Надеть	Équiper
-Sell	Продать	Vendre
-Buy	Купить	Acheter
-Trade	Обменять	Échanger
-Repair	Починить	Réparer
-Learn	Выучить	Apprendre
-Forget	Забыть	Oublier
-Be familiar with	Знать	Connaître
-Understand	Понимать	Comprendre
-Try	Попробовать	Essayer
-Continue	Продолжить	Continuer
-Finish	Завершить	Terminer
-End (v.)	Закончить	Finir
-Begin	Начать	Commencer
-Wait	Ждать	Attendre
-Appear	Появляться	Apparaître
-Disappear	Исчезать	Disparaître
-Work / function	Работать	Fonctionner
-Require	Требовать	Nécessiter
-Need	Требовать	Requérir
-Contain	Содержать	Contenir
-Include	Включать	Inclure
-Exclude	Исключать	Exclure
-Match	Соответствовать	Correspondre
-Depend	Зависеть	Dépendre
-Indicate	Указывать	Indiquer
-Show	Показывать	Montrer
-Report / alert	Сообщать	Signaler
-Warn	Предупреждать	Avertir
-Play	Играть	Jouer
-Listen	Слушать	Écouter
-Read	Читать	Lire
-Write	Писать	Écrire
-Type (v.)	Печатать	Taper
-Enter (text)	Ввести	Saisir
-Check (box)	Отметить (галочкой)	Cocher
-Uncheck	Снять отметку	Décocher
-Toggle	Переключить	Basculer
-Is	Есть / является	Est
-Are	Являются / суть	Sont
-Am	Являюсь	Suis
-Are (we)	Являемся	Sommes
-Are (you)	Являетесь	Êtes
-Was	Был / была	Était
-Were	Были	Étaient
-Will be	Будет	Sera
-Will be (pl.)	Будут	Seront
-Be (subj.)	Будь / пусть будет	Soit
-Been	Был	Été
-Have (they)	Имеют	Ont
-Have (you)	Имеете	Avez
-Have (we)	Имеем	Avons
-Had	Имел	Avait
-Will have	Будет иметь	Aura
-Had (pp.)	Имел	Eu
-Does / makes	Делает	Fait
-Do / make (pl.)	Делают	Font
-Do (you)	Делаете	Faites
-Can (sg.)	Может	Peut
-Can (pl.)	Могут	Peuvent
-Can (you)	Можете	Pouvez
-Can (we)	Можем	Pouvons
-Could	Мог	Pu
-Must (sg.)	Должен	Doit
-Must (pl.)	Должны	Doivent
-Must (you)	Должны (вы)	Devez
-Must (we)	Должны (мы)	Devons
-Wants	Хочет	Veut
-Want (pl.)	Хотят	Veulent
-Want (you)	Хотите	Voulez
-Goes	Идёт	Va
-Go (pl.)	Идут	Vont
-Go (you)	Идёте	Allez
-Knows	Знает	Sait
-Know (pl.)	Знают	Savent
-Know (you)	Знаете	Savez
-Sees	Видит	Voit
-See (pl.)	Видят	Voient
-See (you)	Видите	Voyez
-Seen	Увидено	Vu
-Comes	Приходит	Vient
-Come (pl.)	Приходят	Viennent
-Takes	Берёт	Prend
-Take (pl.)	Берут	Prennent
-Take (you)	Берёте	Prenez
-Taken	Взято	Pris
-Puts	Ставит	Met
-Put (pl.)	Ставят	Mettent
-Put (you)	Ставите	Mettez
-Put (pp.)	Поставлено	Mis
-Allows	Позволяет	Permet
-Allow (pl.)	Позволяют	Permettent
-Allowed	Разрешено	Permis
-Holds	Держит	Tient
-Hold (pl.)	Держат	Tiennent
-Holds down	Удерживает	Maintient
-Hold down (you)	Удерживайте	Maintenez
-Hold (you)	Держите	Tenez
-Come (you)	Приходите	Venez
-Obtain (you)	Получаете	Obtenez
-Contain (you)	Содержите	Contenez
-Become (you)	Становитесь	Devenez
-Contains	Содержит	Contient
-Contain (pl.)	Содержат	Contiennent
-Obtains	Получает	Obtient
-Becomes	Становится	Devient
-Follows	Следует	Suit
-Follow (pl.)	Следуют	Suivent
-Renders	Делает / возвращает	Rend
-Render (pl.)	Делают / возвращают	Rendent
-Opens	Открывает	Ouvre
-Open (pl.)	Открывают	Ouvrent
-Receives	Получает	Reçoit
-Receive (pl.)	Получают	Reçoivent
-Requires	Требует	Requiert
-Reduces	Уменьшает	Réduit
-Reduce (pl.)	Уменьшают	Réduisent
-Appears	Появляется	Apparaît
-Disappears	Исчезает	Disparaît
-Reads	Читает	Lit
-Read (pl.)	Читают	Lisent
-Writes	Пишет	Écrit
-Write (pl.)	Пишут	Écrivent
-Will	Будет	Va
-Would	Бы	Voudrait
-Should	Следует / должен	Devrait
-May	Может	Peut
-Might	Мог бы	Pourrait
-Chosen	Выбранный	Choisi
-Shown	Показано	Affiché
-Hidden	Скрыто	Masqué
-Custom	Пользовательский	Personnalisé
-Automatic	Автоматический	Automatique
-Manual	Ручной	Manuel
-Normal	Обычный	Normal
-Standard	Стандартный	Standard
-Low	Низкий	Faible
-Medium	Средний	Moyen
-Maximum (adj.)	Максимальный	Maximal
-Minimum (adj.)	Минимальный	Minimal
-Good	Хороший	Bon
-Best	Лучший	Meilleur
-New	Новый	Nouveau
-New (f.)	Новая	Nouvelle
-Old	Старый	Ancien
-Current	Текущий	Actuel
-Available	Доступный	Disponible
-Unavailable	Недоступный	Indisponible
-Active	Активный	Actif
-Inactive	Неактивный	Inactif
-Enabled	Включено	Activé
-Disabled	Отключено	Désactivé
-Visible	Видимый	Visible
-Invisible	Невидимый	Invisible
-Concealed	Спрятанный	Caché
-Open (adj.)	Открытый	Ouvert
-Closed	Закрытый	Fermé
-Locked	Заблокированный	Verrouillé
-Free	Свободный	Libre
-Full	Полный	Plein
-Empty	Пустой	Vide
-Complete	Полный	Complet
-Fast	Быстрый	Rapide
-Slow	Медленный	Lent
-Short	Короткий	Court
-Long	Длинный	Long
-Large / big	Большой	Grand
-Small	Маленький	Petit
-Heavy	Тяжёлый	Lourd
-Light (weight)	Лёгкий	Léger
-Strong	Сильный	Fort
-Close / near	Близкий	Proche
-Far	Далёкий	Loin
-Alone / single	Один / единственный	Seul
-Common	Обычный	Commun
-Rare	Редкий	Rare
-Epic	Эпический	Épique
-Legendary	Легендарный	Légendaire
-True	Истина / верно	Vrai
-False	Ложь / неверно	Faux
-Possible	Возможный	Possible
-Impossible	Невозможный	Impossible
-Necessary	Необходимый	Nécessaire
-Required	Требуемый	Requis
-Mandatory	Обязательный	Obligatoire
-Optional	Необязательный	Facultatif
-Recommended	Рекомендуемый	Recommandé
-Temporary	Временный	Temporaire
-Permanent	Постоянный	Permanent
-Main / primary	Основной	Principal
-Secondary	Второстепенный	Secondaire
-Additional	Дополнительный	Supplémentaire
-Total	Общий / итого	Total
-Global	Глобальный	Global
-Local	Локальный	Local
-Personal	Личный	Personnel
-Public	Публичный	Public
-Private	Личный / закрытый	Privé
-Secure	Безопасный	Sécurisé
-Protected	Защищённый	Protégé
-Forbidden	Запрещено	Interdit
-Authorized	Разрешённый	Autorisé
-Compatible	Совместимый	Compatible
-Incompatible	Несовместимый	Incompatible
-Vertical	Вертикальный	Vertical
-Horizontal	Горизонтальный	Horizontal
-Dynamic	Динамический	Dynamique
-Static	Статический	Statique
-Smooth	Плавный	Fluide
-Sharp / crisp	Чёткий	Net
-Blurred	Размытый	Flou
-Dark	Тёмный	Sombre
-Bright / clear	Светлый / ясный	Clair
-Luminous	Яркий	Lumineux
-Transparent	Прозрачный	Transparent
-Opaque	Непрозрачный	Opaque
-Silent	Тихий	Silencieux
-Muted	Без звука	Muet
-External	Внешний	Externe
-Internal	Внутренний	Interne
-Next	Следующий	Suivant
-Previous	Предыдущий	Précédent
-First	Первый	Premier
-Last	Последний	Dernier
-Unique	Уникальный	Unique
-Double	Двойной	Double
-Triple	Тройной	Triple
-Multiple	Множественный	Multiple
-Different	Разный / другой	Différent
-Similar	Похожий	Similaire
-Identical	Одинаковый	Identique
-Exact	Точный	Exact
-Direct	Прямой	Direct
-Indirect	Косвенный	Indirect
-Simple	Простой	Simple
-Complex	Сложный	Complexe
-Basic	Базовый	Basique
-Partial	Частичный	Partiel
-Up	Вверх	Haut
-Down	Вниз	Bas
-Left	Влево	Gauche
-Right	Вправо	Droite
-Off	Выкл.	Désactivé
-]])
-
--- Extra meanings for frequent EN words (shown before the ones found in the data).
-local extraRU={boar='вепрь',bring='доставить',collect='собирать',find='отыскать',kill='убивать',['return']='вернуть',hide='прятаться',chest='сундук',damage='повреждение',slain='убит'}
-
--- Exact lookup: row and its position in L.index[lang] (for neighbouring meanings).
-local function indexLookup(k,lang)
- local ix=L.index[lang]
- local lo,hi=1,#ix
- while lo<=hi do
-  local m=math.floor((lo+hi)/2)
-  local row=L.rows[ix[m]]
-  local v=fold(field(row,lang))
-  if v==k then
-   -- several entries with the same text: the sense the game's own texts use most
-   local to=db and db.target
-   local id=to and L.prefer and L.prefer[lang] and L.prefer[lang][to] and L.prefer[lang][to][k]
-   if id then return L.rows[id],m end
-   return row,m
-  elseif v<k then lo=m+1 else hi=m-1 end
- end
-end
-local function lookup(s,lang)
- local k=fold(s)
- local ks=k:gsub('’',"'")
- if lang==1 and core[1][ks] then return core[1][ks] end
- if basic[lang] and basic[lang][ks] then return basic[lang][ks] end
- local row,m=indexLookup(k,lang)
- if row then return row,m end
- if k:find('’',1,true) then
-  row,m=indexLookup(ks,lang)
-  if row then return row,m end
- elseif k:find("'",1,true) then
-  row,m=indexLookup((k:gsub("'",'’')),lang)
-  if row then return row,m end
- end
- if extra[lang] and extra[lang][ks] then return extra[lang][ks] end
-end
--- Dictionary forms to try for an inflected word: wolves → wolf, killed → kill,
--- волков → волк, loups → loup, affichent → afficher. Language-specific to avoid cross-language clashes.
-local endings={
- [1]={
-  {'ies','y'},{'ves','f'},{'ves','fe'},{'es',''},{'s',''},{"'s",''},{'ied','y'},{'ed',''},{'ed','e'},{'ing',''},{'ing','e'},{'er',''},{'er','e'},{'est',''},{'est','e'},{'ly',''},
- },
- [2]={
-  {'ами',''},{'ями','ь'},{'ями','я'},{'ого',''},{'его',''},{'ому',''},{'ему',''},{'ыми',''},{'ими',''},{'ах',''},{'ях','ь'},{'ях','я'},
-  {'ов',''},{'ев','ь'},{'ей','ь'},{'ей','я'},{'ой','а'},{'ою','а'},{'ом',''},{'ем','ь'},{'ам',''},{'ям','ь'},{'ую','ая'},{'ый',''},{'ий',''},{'ая',''},{'ое',''},{'ые',''},{'ие',''},
-  {'ы',''},{'ы','а'},{'и','ь'},{'и','а'},{'и','я'},{'у',''},{'у','а'},{'ю','ь'},{'ю','я'},{'е','а'},{'е',''},{'а',''},{'я','ь'},
- },
- [3]={
-  {'eaux','eau'},{'aux','al'},{'euses','eux'},{'euse','eux'},{'ives','if'},{'ive','if'},
-  {'elles','el'},{'elle','el'},{'ennes','en'},{'enne','en'},{'ères','er'},{'ère','er'},
-  {'trices','teur'},{'trice','teur'},{'ètes','et'},{'ète','et'},{'ales','al'},{'ale','al'},
-  {'ées','é'},{'ée','é'},{'és','é'},{'ées','er'},{'ée','er'},{'és','er'},{'é','er'},
-  {'aient','er'},{'eront','er'},{'era','er'},{'ent','er'},{'ons','er'},{'ez','er'},{'ant','er'},{'es','er'},{'e','er'},
-  {'issent','ir'},{'issez','ir'},{'issons','ir'},{'issant','ir'},{'ies','i'},{'ie','i'},{'is','i'},{'ies','ir'},{'ie','ir'},{'is','ir'},{'it','ir'},{'i','ir'},{'ez','ir'},{'ons','ir'},{'ent','ir'},{'ant','ir'},
-  {'ues','u'},{'ue','u'},{'us','u'},{'ent','re'},{'ez','re'},{'ons','re'},{'ant','re'},
-  {'s',''},{'x',''},{'es','e'},{'e',''},
- },
-}
-local function stems(word,lang)
- local out,seen={},{}
- local minBase=lang==2 and 4 or 2
- local minCand=lang==2 and 4 or 3
- local function add(s) if #s>=minCand and s~=word and not seen[s] then seen[s]=true; out[#out+1]=s end end
- word=word:gsub('’',"'")
- local list=endings[lang] or endings[1]
- for _,e in ipairs(list) do
-  local tail=e[1]
-  if #word>#tail and word:sub(-#tail)==tail then
-   local base=word:sub(1,-#tail-1)
-   if #base>=minBase then
-    add(base..e[2])
-    if lang==1 and e[2]=='' and #base>=3 and base:sub(-1)==base:sub(-2,-2) and (tail=='ing' or tail=='ed' or tail=='er' or tail=='est') then
-     add(base:sub(1,-2))
-    end
-   end
-  end
- end
- -- Last resort for EN/FR: singular -> plural when the game lexicon stores only the plural (option -> options)
- if (lang==1 or lang==3) and #word>=4 and not word:find('[sx]$') then add(word..'s') end
- return out
-end
--- "picks up", "handed in", "is turning in": the verb of a phrase in its dictionary form,
--- then the phrase is looked up again ("pick up", "hand in", "turn in").
-local function englishPhrase(piece)
- local verb,rest=piece:match("^(%S+)%s+(.+)$")
- if not verb then return end
- local v=fold(verb)
- local tried={}
- local function try(base)
-  if not base or tried[base] then return end
-  tried[base]=true
-  return lookup(base..' '..rest,1)
- end
- local f=L.forms and L.forms[1] and L.forms[1][v]
- local r=try(f and f:gsub('^!',''))
- if r then return r end
- for _,base in ipairs(stems(v,1)) do r=try(base); if r then return r end end
-end
--- Ordinary words (Examples.lua, L.auto): learned from the 76k parallel rows. A row is built
--- on the fly and marked with a 4th field "~" so the card can say where it comes from.
-local function autoRow(word,lang)
- local to=db and db.target
- local table_=to and L.auto and L.auto[lang] and L.auto[lang][to]
- if not table_ then return end
- local key=fold(word)
- local t=table_[key]
- if not t then
-  for _,form in ipairs(stems(key,lang)) do t=table_[form]; if t then key=form break end end
- end
- if not t then return end
- local fields={'','',''}
- fields[lang]=word; fields[to]=t
- for other=1,3 do
-  if other~=lang and other~=to then fields[other]=L.auto[lang][other] and L.auto[lang][other][key] or '' end
- end
- return table.concat(fields,'\t')..'\t~'
-end
--- Wiktionary bilingual dictionary (Forms.lua, L.wikt, CC-BY-SA via Kaikki.org).
-local function wiktRow(word,key,lang)
- local to=db and db.target
- local w=to and L.wikt and L.wikt[lang]
- local t=w and w[to] and w[to][key]
- if not t then return end
- local fields={'','',''}
- fields[lang]=word; fields[to]=t
- for other=1,3 do
-  if other~=lang and other~=to then fields[other]=w[other] and w[other][key] or '' end
- end
- return table.concat(fields,'\t')
-end
--- Aligned words (Forms.lua, L.align): IBM Model 1 on lemmas of the parallel rows, kept only
--- when both directions agree. key is a lemma; the row shows the hovered word itself.
-local function alignRow(word,key,lang)
- local to=db and db.target
- local a=to and L.align and L.align[lang]
- local t=a and a[to] and a[to][key]
- if not t then return end
- local fields={'','',''}
- fields[lang]=word; fields[to]=t
- for other=1,3 do
-  if other~=lang and other~=to then fields[other]=a[other] and a[other][key] or '' end
- end
- return table.concat(fields,'\t')..'\t~'
-end
--- Dictionary form of a word from Forms.lua (spaCy / pymorphy3 at build time, no guessing):
--- lemma, and whether it should be tried before the exact entry ("est" = être, not East).
-local function lemmaOf(word,lang)
- local f=L.forms and L.forms[lang] and L.forms[lang][(fold(word):gsub('’',"'"))]
- if not f then return end
- if f:sub(1,1)=='!' then return f:sub(2),true end
- return f,false
-end
-L.lemmaOf=lemmaOf
-local function lookupWord(word,lang)
- local to=db and db.target
- local learned=to and L.auto and L.auto[lang] and L.auto[lang][to]
- local function exact(form)
-  local row,pos=lookup(form,lang)
-  -- a direct entry that means something else in game texts ("Seal" the animal, while
-  -- spells say "Печать"): the learned sense wins, the entry stays among "also"
-  if row and pos and learned and learned[fold(form)] then return alignRow(form,fold(form),lang) or autoRow(form,lang),pos end
-  return row,pos
- end
- local key=fold(word):gsub('’',"'")
- local lemma,first=lemmaOf(word,lang)
- local row,pos
- if first then row,pos=exact(lemma); if row then return row,pos end end
- row,pos=exact(word)
- if row then return row,pos end
- if lemma and not first then row,pos=exact(lemma); if row then return row,pos end end
- -- Wiktionary bilingual dictionary on the form or its lemma (clean human definitions)
- row=(first and lemma and wiktRow(word,lemma,lang)) or wiktRow(word,key,lang) or (lemma and wiktRow(word,lemma,lang))
- if row then return row end
- -- learned translations of the form or its lemma: aligned first, then L.auto
- row=alignRow(word,key,lang) or (lemma and alignRow(word,lemma,lang))
- if row then return row end
- if learned and lemma and learned[lemma] then return autoRow(lemma,lang) end
- if learned and learned[key] then return autoRow(word,lang) end
- -- suffix rules: last resort for words the game texts never use (other addons' text)
- if not lemma then
-  for _,form in ipairs(stems(key,lang)) do
-   row,pos=exact(form)
-   if row then return row,pos end
-   row=wiktRow(word,form,lang) or alignRow(word,form,lang)
-   if row then return row end
-  end
- end
- return autoRow(word,lang)
-end
-
-local function sourceLang() return db.source==0 and locale or db.source end
-local function stripPunct(s)
- s=s:gsub('^["%(«“]+',''):gsub('["%)»”]+$','')
- s=s:gsub('[%.!?,;:]+$',''):gsub('…+$','')
- return s:match('^ *(.-) *$')
-end
-local function stripFrenchElision(s)
- local sf=s:gsub('’',"'")
- return sf:match("^[%a][%a]?'(.+)$") or sf:match("^[Jj]usqu'(.+)$") or sf:match("^[Ll]orsqu'(.+)$") or sf:match("^[Pp]uisqu'(.+)$") or sf:match("^[Qq]uelqu'(.+)$")
-end
--- Whole text (an item, a mob, a button) or its label before ":" / around a number.
-local function translate(s,forceLang)
- if type(s)~='string' or issecretvalue and issecretvalue(s) then return end
- -- the chosen language first, then the game's own: someone learning French on an English
- -- client still gets English text translated (and practises it in French, see L.view)
- if not forceLang and locale~=sourceLang() then
-  local r,l=translate(s,sourceLang())
-  if r then return r,l end
-  return translate(s,locale)
- end
- s=plain(s):gsub('[ \t\r\n]+',' '):match('^ *(.-) *$')
- if s=='' or #s>500 then return end
- local lang=forceLang or sourceLang()
- s=s:gsub('^%[%d+%+?%] *',''):gsub('^%d+/%d+ *',''):gsub(' *[:%-]? *%d+/%d+$','')
- s=s:gsub('^%[(.+)%]$','%1') -- [Item Link]
- L.lastWord=(not s:find(' ',1,true)) and stripPunct(s) or nil
- local function tryStr(t)
-  if not t or t=='' then return end
-  if t:find(' ') then return lookup(t,lang) or (lang==1 and englishPhrase(t)) or nil else return lookupWord(t,lang) end
- end
- local row=tryStr(s)
- if row then return row,lang end
- local clean=stripPunct(s)
- if clean~=s and clean~='' then
-  row=tryStr(clean)
-  if row then return row,lang end
-  s=clean
- end
- local label=s:match('^([^:]+):') or s:match('^%+?[%d.,]+ +(.+)$') or s:match('^(.+) +%d+$')
- if label then
-  label=label:match('^ *(.-) *$')
-  row=tryStr(label)
-  if row then return row,lang end
- end
- if lang==3 then
-  -- l'épée, d'or, qu'un, jusqu'à: drop the elided prefix; le/la/les/un/une/des/du/au/aux before a noun
-  local rest=stripFrenchElision(s)
-  if rest then row=tryStr(rest); if row then return row,lang end end
-  local art,noun=s:match('^(%S+) +(.+)$')
-  if noun then
-   local ARTICLES={le=1,la=1,les=1,un=1,une=1,des=1,du=1,au=1,aux=1}
-   if ARTICLES[fold(art)] then row=tryStr(noun); if row then return row,lang end end
-  end
- end
-end
-L.translate=translate
-
--- Other meanings: rows next to the match in the sorted index with the same source text.
-local function variants(pair)
- local w=split(pair.row)
- local key=fold(w[pair.from])
- local _,m=lookup(w[pair.from],pair.from)
- local seen={[fold(w[pair.to])]=true}
- local out={}
- local function add(v)
-  if v and v~='' and not seen[fold(v)] and #out<3 and #v<62 then out[#out+1]=v; seen[fold(v)]=true end
- end
- if pair.from==1 and pair.to==2 then add(extraRU[key]) end
- if m then
-  local ix=L.index[pair.from]
-  add(split(L.rows[ix[m]])[pair.to])
-  for _,step in ipairs({1,-1}) do
-   for i=m+step,m+step*12,step do
-    if not ix[i] then break end
-    local v=split(L.rows[ix[i]])
-    if fold(v[pair.from])~=key then break end
-    add(v[pair.to])
-   end
-  end
- end
- return out
-end
--- Usage examples from the game (Examples.lua, built by tools/build_examples.py).
-local function examples(pair)
- local list=L.examples and L.examples[pair.from]
- local ids=list and list[fold(field(pair.row,pair.from))]
- local out={}
- if not ids then return out end
- for id in ids:gmatch('%d+') do
-  local v=split(L.rows[tonumber(id)])
-  if v[pair.from]~='' and v[pair.to]~='' then out[#out+1]={v[pair.from],v[pair.to]} end
- end
- return out
-end
--- French nouns: article, gender and plural ------------------------------------------
--- Gender comes from Examples.lua (L.gender) plus curated genders for added UI/common nouns.
-local extraGender={
- ['écran']='m',['échelle']='f',['détail']='m',['densité']='f',['texture']='f',['fenêtre']='f',
- panneau='m',onglet='m',case='f',curseur='m',ligne='f',colonne='f',grille='f',cadre='m',
- bordure='f',fond='m',['arrière-plan']='m',affichage='m',largeur='f',hauteur='f',['opacité']='f',
- transparence='f',infobulle='f',['info-bulle']='f',['icône']='f',graphisme='m',particule='f',
- liquide='m',['décor']='m',['rafraîchissement']='m',['fréquence']='f',latence='f',performance='f',
- ['matériel']='m',logiciel='m',profil='m',molette='f',clic='m',['sensibilité']='f',['déplacement']='m',
- milieu='m',coin='m',bord='m',tri='m',['catégorie']='f',section='f',configuration='f',['réglage']='m',
- sauvegarde='f',modification='f',changement='m',pourcentage='m',['durée']='f',seconde='f',minute='f',
- heure='f',jour='m',point='m',['santé']='f',soin='m',emplacement='m',esquive='f',parade='f',
- blocage='m',monnaie='f',maximum='m',minimum='m',style='m',type='m',format='m',version='f',
- ['clé']='f',avertissement='m',confirmation='f',statut='m',['état']='m',['progrès']='m',
- progression='f',['contrôle']='m',gestion='f',['accès']='m',['aperçu']='m',exemple='m',astuce='f',
- ['donnée']='f',historique='m',extension='f',addon='m',raccourci='m',clavier='m',
- haut='M',hache='F',['héros']='M',['hâte']='F',
- -- Non-nouns that L.gender accidentally tagged from game sentences
- des=false,dans=false,sur=false,pour=false,que=false,qui=false,cette=false,leur=false,
- trop=false,peu=false,mieux=false,moins=false,tout=false,toute=false,certain=false,
- aller=false,sont=false,sera=false,soit=false,peuvent=false,veut=false,sait=false,
- mettez=false,permet=false,
-}
-local GENDER_COLOR={m='|cff73b3ff',f='|cffff85b3'} -- masculine blue, feminine rose (soft, not neon)
-local GENDER_NAME={m='м. р.',f='ж. р.'}
-local GENDER_RULES={
- {'tion','f'},{'sion','f'},{'té','f'},{'tée','f'},{'ure','f'},{'ance','f'},{'ence','f'},
- {'ette','f'},{'elle','f'},{'esse','f'},{'euse','f'},{'trice','f'},{'ie','f'},
- {'ment','m'},{'age','m'},{'eau','m'},{'isme','m'},{'oir','m'},{'eur','m'},{'ier','m'},{'et','m'},{'in','m'},{'on','m'},
-}
-local function genderRule(word,g)
- local k=fold(word)
- for _,r in ipairs(GENDER_RULES) do
-  local tail,rg=r[1],r[2]
-  local minLen=#tail<=2 and (#tail+2) or (#tail+1)
-  if #k>=minLen and k:sub(-#tail)==tail then
-   if rg==g then return 'на -'..tail..' → обычно '..GENDER_NAME[rg]
-   else return 'исключение (на -'..tail..' обычно '..GENDER_NAME[rg]..')' end
-  end
- end
-end
-local function french(word)
- if not word or word=='' or word:find(' ') then return end
- local key=fold(word)
- word=key -- with an article a noun is written in lower case: le loup, l'épée
- if extraGender[key]==false then return end
- local raw=(L.gender and L.gender[key]) or extraGender[key] or (L.wiktGender and L.wiktGender[key])
- if not raw then return end
- local vowel=key:find('^[aeiouy\195\197]')~=nil and key:sub(1,2)~='ç'
- local g=raw:lower()
- local elide=vowel or (key:sub(1,1)=='h' and raw==g) -- aspirated h (M/F) keeps le/la
- local plural
- if key:find('[sxz]$') then plural=word
- elseif key:find('al$') then plural=word:sub(1,-3)..'aux'
- elseif key:find('eau$') or key:find('au$') or key:find('eu$') then plural=word..'x'
- else plural=word..'s' end
- return {article=elide and "l'" or (g=='m' and 'le' or 'la'),gender=g,indefinite=g=='m' and 'un' or 'une',plural=plural}
-end
--- "loup" -> "le loup", "épée" -> "l'épée (une)"; color=true paints the article by gender.
-local function withArticle(word,lang,color)
- if lang~=3 then return word end
- local f=french(word)
- if not f then return word end
- word=fold(word)
- local art=f.article
- if color and f.gender then art=GENDER_COLOR[f.gender]..art..'|r' end
- if f.article=="l'" then
-  if color and f.gender then return art..word..' |cff98a2b8('..f.indefinite..')|r' end
-  return art..word
- end
- return art..' '..word
-end
-local function grammar(word,lang)
- if lang==3 then
-  local f=french(word)
-  if f and f.gender then
-   word=fold(word)
-   local out=GENDER_COLOR[f.gender]..GENDER_NAME[f.gender]..'|r · '..f.indefinite..' '..word..' · мн.: les '..f.plural
-   if db and db.genderHint then
-    local rule=genderRule(word,f.gender)
-    if rule then out=out..'\n|cff98a2b8'..rule..'|r' end
-   end
-   return out
-  end
- end
- if db and db.verbInfo and L.verbGrammar then return L.verbGrammar(word,lang) end
-end
-L.genderRule=genderRule
-L.grammar=grammar
-
--- Verb conjugation hints (French 1st/2nd/3rd group + English irregular verbs) --------
-do
- local FR_V={
-  ['être']={'неправ.','suis','êtes','sont','est'},
-  avoir={'неправ.','ai','avez','ont','a'},
-  faire={'неправ.','fais','faites','font','fait'},
-  aller={'неправ.','vais','allez','vont','va'},
-  pouvoir={'неправ.','peux','pouvez','peuvent','peut'},
-  vouloir={'неправ.','veux','voulez','veulent','veut'},
-  devoir={'неправ.','dois','devez','doivent','doit'},
-  savoir={'неправ.','sais','savez','savent','sait'},
-  voir={'неправ.','vois','voyez','voient','voit'},
-  venir={'неправ.','viens','venez','viennent','vient'},
-  devenir={'неправ.','deviens','devenez','deviennent','devient'},
-  tenir={'неправ.','tiens','tenez','tiennent','tient'},
-  maintenir={'неправ.','maintiens','maintenez','maintiennent','maintient'},
-  contenir={'неправ.','contiens','contenez','contiennent','contient'},
-  obtenir={'неправ.','obtiens','obtenez','obtiennent','obtient'},
-  prendre={'неправ.','prends','prenez','prennent','prend'},
-  apprendre={'неправ.','apprends','apprenez','apprennent','apprend'},
-  comprendre={'неправ.','comprends','comprenez','comprennent','comprend'},
-  mettre={'неправ.','mets','mettez','mettent','met'},
-  permettre={'неправ.','permets','permettez','permettent','permet'},
-  ouvrir={'неправ.','ouvre','ouvrez','ouvrent','ouvre'},
-  recevoir={'неправ.','reçois','recevez','reçoivent','reçoit'},
-  ['réduire']={'неправ.','réduis','réduisez','réduisent','réduit'},
-  construire={'неправ.','construis','construisez','construisent','construit'},
-  ['détruire']={'неправ.','détruis','détruisez','détruisent','détruit'},
-  suivre={'неправ.','suis','suivez','suivent','suit'},
-  lire={'неправ.','lis','lisez','lisent','lit'},
-  ['écrire']={'неправ.','écris','écrivez','écrivent','écrit'},
-  dire={'неправ.','dis','dites','disent','dit'},
-  ['connaître']={'неправ.','connais','connaissez','connaissent','connaît'},
-  ['apparaître']={'неправ.','apparais','apparaissez','apparaissent','apparaît'},
-  ['disparaître']={'неправ.','disparais','disparaissez','disparaissent','disparaît'},
-  ['requérir']={'неправ.','requiers','requérez','requièrent','requiert'},
-  vaincre={'неправ.','vaincs','vainquez','vainquent','vainc'},
-  rejoindre={'неправ.','rejoins','rejoignez','rejoignent','rejoint'},
-  rendre={'-re','rends','rendez','rendent','rend'},
-  attendre={'-re','attends','attendez','attendent','attend'},
-  perdre={'-re','perds','perdez','perdent','perd'},
-  vendre={'-re','vends','vendez','vendent','vend'},
-  ['répondre']={'-re','réponds','répondez','répondent','répond'},
-  ['dépendre']={'-re','dépends','dépendez','dépendent','dépend'},
-  correspondre={'-re','corresponds','correspondez','correspondent','correspond'},
-  choisir={'-ir','choisis','choisissez','choisissent','choisit'},
-  finir={'-ir','finis','finissez','finissent','finit'},
-  ['définir']={'-ir','définis','définissez','définissent','définit'},
-  ['guérir']={'-ir','guéris','guérissez','guérissent','guérit'},
-  saisir={'-ir','saisis','saisissez','saisissent','saisit'},
-  avertir={'-ir','avertis','avertissez','avertissent','avertit'},
-  subir={'-ir','subis','subissez','subissent','subit'},
-  ['réussir']={'-ir','réussis','réussissez','réussissent','réussit'},
- }
- local EN_V={
-  be={'was/were','been'},have={'had','had'},['do']={'did','done'},go={'went','gone'},
-  take={'took','taken'},give={'gave','given'},make={'made','made'},find={'found','found'},
-  bring={'brought','brought'},speak={'spoke','spoken'},see={'saw','seen'},know={'knew','known'},
-  get={'got','gotten'},come={'came','come'},hold={'held','held'},keep={'kept','kept'},
-  leave={'left','left'},put={'put','put'},set={'set','set'},show={'showed','shown'},
-  hide={'hid','hidden'},choose={'chose','chosen'},bind={'bound','bound'},['break']={'broke','broken'},
-  build={'built','built'},buy={'bought','bought'},cast={'cast','cast'},catch={'caught','caught'},
-  deal={'dealt','dealt'},draw={'drew','drawn'},drink={'drank','drunk'},eat={'ate','eaten'},
-  fall={'fell','fallen'},feel={'felt','felt'},fight={'fought','fought'},fly={'flew','flown'},
-  forget={'forgot','forgotten'},freeze={'froze','frozen'},grow={'grew','grown'},hear={'heard','heard'},
-  hit={'hit','hit'},hurt={'hurt','hurt'},lead={'led','led'},lose={'lost','lost'},
-  meet={'met','met'},pay={'paid','paid'},read={'read','read'},run={'ran','run'},
-  say={'said','said'},sell={'sold','sold'},send={'sent','sent'},shoot={'shot','shot'},
-  sit={'sat','sat'},sleep={'slept','slept'},stand={'stood','stood'},steal={'stole','stolen'},
-  strike={'struck','struck'},swim={'swam','swum'},teach={'taught','taught'},tell={'told','told'},
-  think={'thought','thought'},throw={'threw','thrown'},understand={'understood','understood'},
-  wear={'wore','worn'},win={'won','won'},write={'wrote','written'},
- }
- local function frVerb(word)
-  if not word or word=='' or word:find(' ',1,true) then return end
-  local k=fold(word):gsub('’',"'")
-  local inf=k
-  if not FR_V[inf] then
-   local lem=lemmaOf(k,3)
-   if lem and (FR_V[lem] or (lem:sub(-2)=='er' and #lem>=4 and not french(lem))) then inf=lem
-   else
-    for _,st in ipairs(stems(k,3)) do
-     if FR_V[st] or (st:sub(-2)=='er' and #st>=4 and not french(st) and lookup(st,3)) then inf=st break end
-    end
-   end
-  end
-  if FR_V[inf] then return inf,FR_V[inf] end
-  if inf:sub(-2)=='er' and #inf>=4 and not french(inf) then
-   local st=inf:sub(1,-3)
-   return inf,{'-er',st..'e',st..'ez',st..'ent',st..'e'}
-  end
- end
- local function enVerb(word)
-  if not word or word=='' or word:find(' ',1,true) then return end
-  local k=fold(word)
-  local inf=EN_V[k] and k or lemmaOf(k,1)
-  if inf and EN_V[inf] then return inf,EN_V[inf] end
- end
- L.frVerb=frVerb
- L.FR_VERBS=FR_V
- L.isVerb=function(word,lang)
-  if lang==3 then return frVerb(word)~=nil end
-  if lang==1 then return enVerb(word)~=nil end
- end
- L.verbGrammar=function(word,lang)
-  if lang==3 then
-   local inf,v=frVerb(word)
-   if not v then return end
-   local j=v[2]:find('^[aeiouyh\195\197]') and ("j'"..v[2]) or ('je '..v[2])
-   return '|cffffbd40глагол ('..v[1]..')|r · '..j..' · vous '..v[3]..' · ils '..v[4]
-  elseif lang==1 then
-   local inf,v=enVerb(word)
-   if not v then return end
-   return '|cffffbd40глагол (неправ.)|r · '..inf..' · '..v[1]..' · '..v[2]
-  end
- end
-end
-L.french,L.withArticle=french,withArticle
--- IPA pronunciation from Forms.lua (L.ipa, Wiktionary via Kaikki.org, rendered in NotoSans).
--- Supports 3 readable formats in Settings: 'ru' (Cyrillic, default), 'en' (English-style), 'ipa', or 'off'.
-local FR_ELIDE_IPA={l='l',d='d',s='s',n='n',c='s',j='ʒ',m='m',t='t',qu='k'}
-local function mapIpa(s,rules)
- local out,i,n={},1,#s
- while i<=n do
-  local matched
-  for _,r in ipairs(rules) do
-   local pat=r[1]
-   if s:sub(i,i+#pat-1)==pat then out[#out+1]=r[2]; i=i+#pat; matched=true break end
-  end
-  if not matched then
-   local c=s:sub(i,i)
-   if c==' ' or c=="'" or c=='-' then out[#out+1]=c end
-   i=i+1
-  end
- end
- return (table.concat(out):gsub('%-%-+','-'):gsub('^%-',''):gsub('%-$',''):gsub(' +',' '))
-end
-local IPA_RU={
- [1]={ -- English IPA -> readable Russian
-  {'t͡ʃ','ч'},{'tʃ','ч'},{'ʧ','ч'},{'d͡ʒ','дж'},{'dʒ','дж'},{'ʤ','дж'},
-  {'ɜːɹ','ёр'},{'ɜːr','ёр'},{'ɜɹ','ёр'},{'ɝ','ёр'},{'ɜː','ё'},{'ɜ','ё'},{'əɹ','эр'},{'ɚ','эр'},
-  {'aɪ','ай'},{'eɪ','эй'},{'ɔɪ','ой'},{'aʊ','ау'},{'oʊ','оу'},{'əʊ','оу'},{'ɪə','иэ'},{'eə','эа'},{'ɛə','эа'},{'ʊə','уэ'},
-  {'juː','ю'},{'ju','ю'},{'jʊ','ю'},{'jə','е'},{'jɛ','е'},{'ja','я'},{'jɔ','ё'},{'jo','ё'},
-  {'iː','и'},{'uː','у'},{'ʊː','у'},{'ɔː','о'},{'ɑː','а'},{'ɛː','э'},{'aː','а'},
-  {'θ','с'},{'ð','з'},{'ʃ','ш'},{'ʒ','ж'},{'ŋ','нг'},{'ɹ','р'},{'r','р'},{'ɫ','л'},{'l','л'},
-  {'w','в'},{'j','й'},{'h','х'},{'ɡ','г'},{'g','г'},{'p','п'},{'b','б'},{'t','т'},{'d','д'},{'k','к'},
-  {'f','ф'},{'v','в'},{'s','с'},{'z','з'},{'m','м'},{'n','н'},
-  {'ɪ','и'},{'i','и'},{'ɛ','э'},{'e','э'},{'æ','э'},{'ʌ','а'},{'ə','э'},{'ɒ','о'},{'ɔ','о'},{'o','о'},{'ɑ','а'},{'a','а'},{'ʊ','у'},{'u','у'},
- },
- [2]={ -- Russian IPA -> readable Russian
-  {'t͡s','ц'},{'ts','ц'},{'t͡ɕ','ч'},{'tɕ','ч'},{'ɕː','щ'},{'ɕ','щ'},{'ʂ','ш'},{'ʐ','ж'},
-  {'⁽ʲ⁾','ь'},{'ʲ','ь'},{'j','й'},{'ɨ','ы'},{'ɐ','а'},{'ə','а'},{'ɪ','и'},{'ʊ','у'},{'ɛ','э'},{'ɫ','л'},{'x','х'},
-  {'p','п'},{'b','б'},{'t','т'},{'d','д'},{'k','к'},{'ɡ','г'},{'g','г'},{'f','ф'},{'v','в'},{'s','с'},{'z','з'},{'m','м'},{'n','н'},{'l','л'},{'r','р'},
-  {'a','а'},{'o','о'},{'u','у'},{'i','и'},{'e','е'},
- },
- [3]={ -- French IPA -> readable Russian
-  {'wɛ̃','уэн'},{'wɑ̃','уан'},{'wa','уа'},{'wɑ','уа'},{'ɥi','юи'},{'jɛ̃','ьен'},
-  {'ɑ̃','ан'},{'ɔ̃','он'},{'ɛ̃','эн'},{'œ̃','эн'},{'ã','ан'},{'õ','он'},{'ẽ','эн'},
-  {'ja','я'},{'jɑ','я'},{'je','е'},{'jɛ','е'},{'jo','ё'},{'jɔ','ё'},{'ju','ю'},{'jy','ю'},{'jø','ё'},{'jœ','ё'},
-  {'tʃ','ч'},{'dʒ','дж'},{'ɲ','нь'},{'ʃ','ш'},{'ʒ','ж'},{'ʁ','р'},{'ʀ','р'},{'r','р'},
-  {'ø','ё'},{'œ','ё'},{'ə','ё'},{'y','ю'},{'e','э'},{'ɛ','э'},{'a','а'},{'ɑ','а'},{'o','о'},{'ɔ','о'},{'u','у'},{'i','и'},
-  {'w','у'},{'ɥ','ю'},{'j','й'},{'‿',"'"},
-  {'p','п'},{'b','б'},{'t','т'},{'d','д'},{'k','к'},{'ɡ','г'},{'g','г'},{'f','ф'},{'v','в'},{'s','с'},{'z','з'},{'m','м'},{'n','н'},{'l','л'},{'ŋ','нг'},{'h','х'},
- },
-}
-local IPA_EN={
- [1]={ -- English IPA -> readable English-style phonetic
-  {'t͡ʃ','ch'},{'tʃ','ch'},{'ʧ','ch'},{'d͡ʒ','j'},{'dʒ','j'},{'ʤ','j'},
-  {'ɜːɹ','ur'},{'ɜːr','ur'},{'ɜɹ','ur'},{'ɝ','ur'},{'ɜː','ur'},{'ɜ','ur'},{'əɹ','er'},{'ɚ','er'},
-  {'aɪ','eye'},{'eɪ','ay'},{'ɔɪ','oy'},{'aʊ','ow'},{'oʊ','oh'},{'əʊ','oh'},{'ɪə','eer'},{'eə','air'},{'ɛə','air'},{'ʊə','oor'},
-  {'iː','ee'},{'uː','oo'},{'ʊː','oo'},{'ɔː','aw'},{'ɑː','ah'},{'ɛː','eh'},{'aː','ah'},
-  {'θ','th'},{'ð','dh'},{'ʃ','sh'},{'ʒ','zh'},{'ŋ','ng'},{'ɹ','r'},{'r','r'},{'ɫ','l'},{'l','l'},{'j','y'},{'ɡ','g'},
-  {'ɪ','ih'},{'i','ee'},{'ɛ','eh'},{'e','eh'},{'æ','a'},{'ʌ','uh'},{'ə','uh'},{'ɒ','aw'},{'ɔ','aw'},{'o','oh'},{'ɑ','ah'},{'a','ah'},{'ʊ','oo'},{'u','oo'},
-  {'.','-'},{'p','p'},{'b','b'},{'t','t'},{'d','d'},{'k','k'},{'g','g'},{'f','f'},{'v','v'},{'s','s'},{'z','z'},{'m','m'},{'n','n'},{'w','w'},{'h','h'},
- },
- [2]={ -- Russian IPA -> readable English-style phonetic
-  {'t͡s','ts'},{'ts','ts'},{'t͡ɕ','ch'},{'tɕ','ch'},{'ɕː','shch'},{'ɕ','shch'},{'ʂ','sh'},{'ʐ','zh'},
-  {'⁽ʲ⁾',''},{'ʲ',''},{'j','y'},{'ɨ','y'},{'ɐ','a'},{'ə','uh'},{'ɪ','ih'},{'ʊ','oo'},{'ɛ','eh'},{'ɫ','l'},{'x','kh'},{'ɡ','g'},
-  {'.','-'},{'p','p'},{'b','b'},{'t','t'},{'d','d'},{'k','k'},{'g','g'},{'f','f'},{'v','v'},{'s','s'},{'z','z'},{'m','m'},{'n','n'},{'l','l'},{'r','r'},
-  {'a','a'},{'o','o'},{'u','oo'},{'i','ee'},{'e','eh'},
- },
- [3]={ -- French IPA -> readable English-style phonetic
-  {'wɛ̃','wan'},{'wɑ̃','wahn'},{'wa','wah'},{'wɑ','wah'},{'ɥi','wee'},{'jɛ̃','yan'},
-  {'ɑ̃','ahn'},{'ɔ̃','ohn'},{'ɛ̃','an'},{'œ̃','un'},{'ã','ahn'},{'õ','ohn'},{'ẽ','an'},
-  {'tʃ','ch'},{'dʒ','j'},{'ɲ','ny'},{'ʃ','sh'},{'ʒ','zh'},{'ʁ','r'},{'ʀ','r'},{'r','r'},
-  {'ø','uh'},{'œ','uh'},{'ə','uh'},{'y','oo'},{'e','ay'},{'ɛ','eh'},{'a','ah'},{'ɑ','ah'},{'o','oh'},{'ɔ','oh'},{'u','oo'},{'i','ee'},
-  {'w','w'},{'ɥ','w'},{'j','y'},{'ɡ','g'},{'‿',"'"},{'.','-'},
-  {'p','p'},{'b','b'},{'t','t'},{'d','d'},{'k','k'},{'g','g'},{'f','f'},{'v','v'},{'s','s'},{'z','z'},{'m','m'},{'n','n'},{'l','l'},{'ŋ','ng'},{'h','h'},
- },
-}
-local function formatIpa(raw,lang,mode)
- if not raw then return end
- mode=mode or (db and db.ipa) or 'ru'
- if mode=='off' then return end
- if mode=='ipa' then return '['..raw..']' end
- local rules=(mode=='en' and IPA_EN or IPA_RU)[lang]
- if not rules then return '['..raw..']' end
- local s=mapIpa(raw,rules)
- return s~='' and ('['..s..']') or ('['..raw..']')
-end
-local function wordIpa(word,lang)
- local tbl=L.ipa and L.ipa[lang]
- if not tbl then return end
- local key=fold(word):gsub('’',"'"):gsub('^["%(«“]+',''):gsub('["%)»”%.!?,;:]+$','')
- if key=='' then return end
- if tbl[key] then return tbl[key] end
- if lang==3 then
-  local pre,rest=key:match("^(qu)'(.+)$")
-  if not pre then pre,rest=key:match("^([ldsnjcmt])'(.+)$") end
-  if pre and tbl[rest] then return FR_ELIDE_IPA[pre]..'‿'..tbl[rest] end
- end
- local lem=lemmaOf(key,lang)
- if lem and tbl[lem] then return tbl[lem] end
-end
-local function transcription(text,lang,mode)
- mode=mode or (db and db.ipa) or 'ru'
- if mode=='off' or not text or text=='' then return end
- local tbl=L.ipa and L.ipa[lang]
- if not tbl then return end
- local clean=plain(text):gsub('[ \t\r\n]+',' '):match('^ *(.-) *$')
- local key=fold(clean):gsub('’',"'")
- if tbl[key] then return formatIpa(tbl[key],lang,mode) end
- if not clean:find(' ',1,true) then
-  local w=wordIpa(clean,lang)
-  return formatIpa(w,lang,mode)
- end
- -- Multi-word phrase: assemble word-by-word (up to 6 words)
- local out={}
- for tok in clean:gmatch('%S+') do
-  if #out>=6 then return end
-  local w=wordIpa(tok,lang)
-  if not w then return end
-  out[#out+1]=w
- end
- if #out>0 then return formatIpa(table.concat(out,' '),lang,mode) end
-end
-L.ipa_for=transcription
-L.lookupWord,L.variants,L.examples_for,L.fold=lookupWord,variants,examples,fold
+local langs,langNames,locale,keys,keyNames,FONT,FONT_MEDIUM,FONT_IPA=L.lang.langs,L.lang.langNames,L.lang.locale,L.lang.keys,L.lang.keyNames,L.lang.FONT,L.lang.FONT_MEDIUM,L.lang.FONT_IPA
+local upper,fold,split,field,plain,basic,core,extra=L.lang.upper,L.lang.fold,L.lang.split,L.lang.field,L.lang.plain,L.lang.basic,L.lang.core,L.lang.extra
+local lookup,stems,englishPhrase,lemmaOf,sourceLang,stripFrenchElision,translate,variants=L.lang.lookup,L.lang.stems,L.lang.englishPhrase,L.lang.lemmaOf,L.lang.sourceLang,L.lang.stripFrenchElision,L.lang.translate,L.lang.variants
+local examples,french,withArticle,grammar,transcription=L.lang.examples,L.lang.french,L.lang.withArticle,L.lang.grammar,L.lang.transcription
+local INTERVAL,today,saved,save,words,dueCount,remember,grade=L.learn.INTERVAL,L.learn.today,L.learn.saved,L.learn.save,L.learn.words,L.learn.dueCount,L.learn.remember,L.learn.grade
+local contextLine=L.learn.contextLine
 
 -- Look ------------------------------------------------------------------------------
 -- WordLens's own style, after the Blans app: warm neutral greys, one violet accent only
@@ -1559,7 +21,7 @@ local C={
  line={1,1,1,.09},
  text={.94,.95,.98},            -- primary
  sub={.66,.70,.80},             -- secondary
- faint={.45,.49,.60},
+ faint={.55,.59,.71},            -- hints; 5:1 on the panel
  accent={.20,.42,1},            -- vivid blue
  accentText={.58,.74,1},
  masc={.45,.70,1}, fem={1,.52,.70}, verb={1,.74,.25},
@@ -1651,7 +113,7 @@ local function paintButton(b)
    ic:SetPoint('LEFT',b,'LEFT',9,0); b.label:ClearAllPoints(); b.label:SetPoint('LEFT',b,'LEFT',25,0); b.label:SetJustifyH('LEFT')
   else
    -- icon + label as one centred group
-   local w=math.min(b.label:GetStringWidth(),b:GetWidth()-34)
+   local fs=b.label; local w=math.min((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs),b:GetWidth()-34)
    b.label:ClearAllPoints(); b.label:SetPoint('LEFT',b,'CENTER',-w/2+8,0); b.label:SetWidth(w+2)
    ic:SetPoint('RIGHT',b.label,'LEFT',-5,0)
   end
@@ -1663,6 +125,9 @@ local function button(f,x,y,w,h,title,fn)
  control(b)
  b.label=fontString(b,13,nil,'CENTER',true); b.label:SetPoint('LEFT',10,0); b.label:SetPoint('RIGHT',-10,0); b.label:SetWordWrap(false)
  b.label:SetText(title)
+ -- a new text is centred with its icon at once: before, it kept the old width («Практика (1…»)
+ local setText=b.label.SetText
+ b.label.SetText=function(fs,t) setText(fs,t); if b.icon and not b.leftAlign then paintButton(b) end end
  b:RegisterForClicks('LeftButtonUp','RightButtonUp')
  b:SetScript('OnClick',fn)
  local g=b:CreateAnimationGroup(); local sc=g:CreateAnimation('Scale')
@@ -1714,162 +179,29 @@ local alt=fontString(card,12,C.sub)
 local exTitle=fontString(card,11,C.faint,nil,true)
 exTitle:SetText('В игре:')
 local exLines={}
-for i=1,3 do exLines[i]=fontString(card,12,C.text); exLines[i]:SetWordWrap(true) end
+for i=1,3 do exLines[i]=fontString(card,12,C.text); exLines[i]:SetWordWrap(true); exLines[i]:SetSpacing(2) end
 local gram=fontString(card,12,C.sub)
 local hint=fontString(card,11,C.faint)
 local star
 local active
+function L.paintStar(on)
+ if star then L.iconize(star,on and 'yes' or 'plus',true); star.tip=on and 'Уже в словаре' or 'В словарь (S)' end
+end
+function L.onAutoSaved()
+ L.paintStar(true)
+ hint:SetText('|cff3ddc80Автосохранено в словарь|r')
+end
 
 local own={} -- our frames: never scanned for text
 own[card]=true; own[mark]=true
 
--- Learning data -------------------------------------------------------------------------
--- A word: {row, from, to, box 1-5, due (time), right, wrong, added, context}.
--- Review intervals per level (Leitner): 1 → now, 2 → 1 day, 3 → 3 days, 4 → 7, 5 → 21.
-local DAY=86400
-local INTERVAL={0,DAY,3*DAY,7*DAY,21*DAY}
-local function today() return date('%Y-%m-%d') end
-local function saved(p)
- for i,w in ipairs(db.words) do if w.row==p.row and w.from==p.from and w.to==p.to then return i end end
-end
-local function save(p)
- local i=saved(p)
- if i then
-  if p.context and not db.words[i].context then db.words[i].context=p.context end
-  return i,false
- end
- db.words[#db.words+1]={row=p.row,from=p.from,to=p.to,box=1,due=time(),right=0,wrong=0,added=time(),context=p.context}
- return #db.words,true
-end
-local function words(p) local v=split(p.row); return v[p.from],v[p.to] end
--- Practice in the pair you chose (settings / onboarding): a row has all three languages, so a word
--- saved as EN -> RU is asked as FR -> RU once you learn French. If the row lacks a language, the
--- word's own pair is kept.
-function L.view(p)
- local v=split(p.row)
- local src,tgt=sourceLang(),db.target
- local from,to=p.from,p.to
- local function has(l) return v[l] and v[l]~='' end
- if src~=tgt and has(src) and has(tgt) then from,to=src,tgt
- elseif has(tgt) and tgt~=from then to=tgt end
- if from==p.from and to==p.to then return p end
- return setmetatable({from=from,to=to},{__index=p})
-end
-local function dueCount()
- local n,now=0,time()
- for _,w in ipairs(db.words) do if (w.due or 0)<=now then n=n+1 end end
- return n
-end
-local function remember(p)
- -- recent look-ups (newest first, 40 at most) + lookup frequency counter + optional auto-save
- local key=p.from..':'..p.to..':'..fold(split(p.row)[p.from])
- db.seen[key]=(db.seen[key] or 0)+1
- for i,r in ipairs(db.recent) do if r.row==p.row and r.from==p.from and r.to==p.to then table.remove(db.recent,i) break end end
- table.insert(db.recent,1,{row=p.row,from=p.from,to=p.to,context=p.context})
- while #db.recent>40 do table.remove(db.recent) end
- if db.autoSave=='1' or (db.autoSave=='3' and db.seen[key]>=3) then
-  local _,new=save(p)
-  if new then
-   if star then star.label:SetText('ok') end
-   hint:SetText('|cff3ddc80Автосохранено в словарь|r')
-   if L.book and L.book:IsShown() and L.refresh then L.refresh() end
-  end
- end
-end
-L.remember=remember
--- FSRS (Free Spaced Repetition Scheduler, as in Anki 23.10+), version 4.5 with its default
--- weights. Each word has a stability S (days until recall drops to 90%) and a difficulty D (1-10).
--- The next review comes when recall would fall to the retention you chose (default 90%):
--- fewer reviews than SM-2 for the same memory. Two answers here: remembered (Good) or not (Again).
-do
- local FW={0.4872,1.4003,3.7145,13.8206,5.1618,1.2298,0.8975,0.031,1.6474,0.1367,1.0461,2.1072,0.0793,0.3246,1.587,0.2272,2.8755}
- local DECAY,FACTOR=-0.5,19/81
- local function clampD(d) return math.max(1,math.min(10,d)) end
- local function D0(g) return clampD(FW[5]-math.exp(FW[6]*(g-1))+1) end
- function L.recall(w,now)
-  if not w.S then return nil end
-  local t=math.max(0,((now or time())-(w.last or now or time()))/DAY)
-  return (1+FACTOR*t/w.S)^DECAY
- end
- function L.fsrsReview(w,ok,now)
-  local G=ok and 3 or 1
-  if not w.S and (w.ivl or 0)>0 then
-   -- a word scheduled by the old intervals: carry its interval over as stability
-   w.S=w.ivl; w.D=clampD(11-((w.ease or 2.5)-1.3)*5); w.last=(w.due or now)-w.ivl*DAY
-  end
-  if not w.S then
-   w.S=FW[G]; w.D=D0(G)
-  else
-   local R=L.recall(w,now)
-   if ok then
-    w.S=w.S*(math.exp(FW[9])*(11-w.D)*w.S^(-FW[10])*(math.exp(FW[11]*(1-R))-1)+1)
-   else
-    w.S=math.min(w.S,FW[12]*w.D^(-FW[13])*((w.S+1)^FW[14]-1)*math.exp(FW[15]*(1-R)))
-   end
-   w.D=clampD(FW[8]*D0(4)+(1-FW[8])*(w.D-FW[7]*(G-3)))
-  end
-  w.last=now
-  local r=db.retention or .9
-  return ok and math.max(1,math.floor(w.S/FACTOR*(r^(1/DECAY)-1)+.5)) or 0
- end
-end
--- A new day of practice: the streak goes on from yesterday; a missed day can be covered by a
--- freeze (one is earned every 7 days of the streak, two at most), otherwise it starts again.
-function L.rollDay(s)
- local d=today()
- if s.day==d then return end
- local y=date('%Y-%m-%d',time()-DAY)
- local y2=date('%Y-%m-%d',time()-2*DAY)
- if s.day==y then s.streak=(s.streak or 0)+1
- elseif s.day==y2 and (db.freezes or 0)>0 and (s.streak or 0)>0 then
-  db.freezes=db.freezes-1; s.streak=(s.streak or 0)+1
-  if L.toast then L.toast.show('Заморозка сохранила серию','Вчера без повторений, но серия идёт: '..s.streak..' дн. Осталось заморозок: '..db.freezes,'flame') end
- else s.streak=1 end
- if s.streak>0 and s.streak%7==0 and (db.freezes or 0)<2 then
-  db.freezes=(db.freezes or 0)+1
-  if L.toast then L.toast.show('Новая заморозка','7 дней подряд! Пропустишь день — серия не сгорит.','sparkles') end
- end
- s.day=d; s.today=0
-end
-local function grade(i,ok)
- local w=db.words[i]; if not w then return end
- -- the day's count is words, not clicks: a word answered again today does not count twice
- local firstToday=w.seen~=today()
- w.seen=today()
- L.statusVer=(L.statusVer or 0)+1
- local ivl=L.fsrsReview(w,ok,time())
- w.ivl=ivl
- -- the level (1-5) follows the interval: dots, achievements and the list use it
- w.box=(ivl<1 and 1) or (ivl<3 and 2) or (ivl<7 and 3) or (ivl<21 and 4) or 5
- -- first time at level 5: the word is learned (a bonus and a toast)
- if w.box>=5 and not w.learned then w.learned=true; if L.wordLearned then L.wordLearned(w) end end
- w.due=time()+(ivl<1 and 600 or ivl*DAY)
- if ok then w.right=(w.right or 0)+1 else w.wrong=(w.wrong or 0)+1; w.lapses=(w.lapses or 0)+1 end
- -- today's count and the streak of days in a row with practice
- local s=db.stats
- L.rollDay(s)
- if firstToday then s.today=(s.today or 0)+1 end
- if L.goalCheck then L.goalCheck() end
- if L.syncWindows then L.syncWindows(i,L.mini and L.mini.grading) end
-end
--- The word's sentence with the word itself in gold.
-local function contextLine(p)
- if not p.context then return '' end
- local a=words(p)
- local c=p.context
- -- saved from a tooltip title: the "sentence" is the word itself, nothing to add
- if #fold(c)<=#fold(a)+3 then return '' end
- local s,e=fold(c):find(fold(a),1,true)
- if s then c=c:sub(1,s-1)..'|cff94bcff'..c:sub(s,e)..'|r'..c:sub(e+1) end
- return c
-end
-
 -- Book: dictionary, practice, dialogues, settings ------------------------------------
 local W,H=500,600
 local book=panel(W,H)
-book:SetPoint('CENTER'); book:SetFrameStrata('DIALOG'); book:EnableMouse(true); book:SetMovable(true)
+book:SetPoint('TOP',UIParent,'CENTER',0,H/2); book:SetFrameStrata('DIALOG'); book:EnableMouse(true); book:SetMovable(true)
 book:RegisterForDrag('LeftButton')
-book:SetScript('OnDragStart',book.StartMoving); book:SetScript('OnDragStop',book.StopMovingOrSizing)
+book:SetScript('OnDragStart',book.StartMoving)
+book:SetScript('OnDragStop',function(f) f:StopMovingOrSizing(); local l,t=f:GetLeft(),f:GetTop(); if l and t then f:ClearAllPoints(); f:SetPoint('TOPLEFT',UIParent,'BOTTOMLEFT',l,t); db.bookPos={'TOPLEFT','BOTTOMLEFT',l,t} end end)
 _G.WordLensBook=book; tinsert(UISpecialFrames,'WordLensBook')
 own[book]=true
 -- the banner: painted art fading into the panel (tools/make_hero.py makes it, also from your own picture)
@@ -1878,7 +210,6 @@ book.hero:SetTexture(MEDIA..'Hero.tga'); book.hero:SetTexCoord(0,1,0,171/256)
 book.hero:SetPoint('TOPLEFT',0,0); book.hero:SetPoint('TOPRIGHT',0,0); book.hero:SetHeight(W/3)
 local heading=fontString(book,17,C.text,nil,true); heading:SetPoint('TOPLEFT',24,-21); heading:SetText('WordLens')
 heading:SetShadowColor(0,0,0,.8); heading:SetShadowOffset(1,-1)
-local sub=fontString(book,12,C.sub); sub:SetPoint('TOPLEFT',24,-42); sub:SetWidth(W-80); sub:Hide() -- kept for /wl status text
 local closeB=button(book,W-48,16,28,28,'×',function() book:Hide() end); closeB.kind='ghost'
 do -- progress in a dark pill beside the title: the banner art stays free of text
  local pill=CreateFrame('Frame',nil,book); pill:SetHeight(24); pill:SetPoint('LEFT',heading,'RIGHT',12,-1); control(pill)
@@ -1923,8 +254,8 @@ local refresh
 do
  local dlg=pages[3]
  dlg.page=1
- dlg.info=fontString(dlg,12,C.sub); dlg.info:SetPoint('TOPLEFT',20,-104); dlg.info:SetWidth(W-130)
- dlg.clearB=button(dlg,W-110,98,90,26,'Очистить',function() wipe(db.npcLog); dlg.page=1; dlg.starts={1}; refresh() end); dlg.clearB.kind='ghost'
+ dlg.info=fontString(dlg,13,C.sub,'CENTER'); dlg.info:SetPoint('TOPLEFT',60,-270); dlg.info:SetWidth(W-120); dlg.info:SetSpacing(4)
+ dlg.clearB=button(dlg,W-182,H-48,96,28,'Очистить',function() wipe(db.npcLog); dlg.page=1; dlg.starts={1}; refresh() end); dlg.clearB.kind='ghost'
  dlg.rows,dlg.cards,dlg.speakers={},{},{}
  dlg.starts={1}
  -- cards as tall as their text: the speaker as a small caption, the line itself at reading size
@@ -1944,17 +275,15 @@ do
 end
 
 -- Dictionary page: my words / recent look-ups
-local PER=9
+local PER=10
 local listRows,listPage,listMode={},1,'mine'
-local mineB=button(list,20,100,(W-50)/2,28,'',function() listMode='mine'; listPage=1; refresh() end)
-local recentB=button(list,30+(W-50)/2,100,(W-50)/2,28,'',function() listMode='recent'; listPage=1; refresh() end)
 local listInfo=fontString(list,12,C.sub); listInfo:SetPoint('TOPLEFT',20,-136); listInfo:SetWidth(W-40)
 for i=1,PER do
  local b=button(list,20,156+(i-1)*38,W-40,32,'',function(self,mouse)
   if not self.id then return end
   if listMode=='recent' then
    local r=db.recent[self.id]; if r then save(r) end
-  elseif mouse=='RightButton' then table.remove(db.words,self.id)
+  elseif mouse=='RightButton' then L.deleteWord(self.id)
   else practice.cursor=self.id; practice.mode='cards'; practice.shown=false; pageID=2 end
   refresh()
  end)
@@ -1996,9 +325,9 @@ dirB.tip='Направление: с изучаемого языка или на
 local qWord=fontString(practice,30,C.text,'CENTER',true); qWord:SetPoint('TOPLEFT',20,-176); qWord:SetWidth(W-40)
 practice.ipa=fontString(practice,13,C.accentText,'CENTER'); practice.ipa:SetFont(FONT_IPA,13,''); practice.ipa:SetPoint('TOPLEFT',20,-206); practice.ipa:SetWidth(W-40)
 local qInfo=fontString(practice,12,C.faint,'CENTER'); qInfo:SetPoint('TOPLEFT',20,-226); qInfo:SetWidth(W-40)
-local qContext=fontString(practice,13,C.sub,'CENTER'); qContext:SetPoint('TOPLEFT',30,-246); qContext:SetWidth(W-60); qContext:SetWordWrap(true)
+local qContext=fontString(practice,14,C.sub,'CENTER'); qContext:SetSpacing(4); qContext:SetPoint('TOPLEFT',30,-246); qContext:SetWidth(W-60); qContext:SetWordWrap(true)
 local qAnswer=fontString(practice,17,C.accentText,'CENTER',true); qAnswer:SetPoint('TOPLEFT',20,-284); qAnswer:SetWidth(W-40); qAnswer:SetWordWrap(true)
-local qExample=fontString(practice,12,C.sub,'CENTER'); qExample:SetPoint('TOPLEFT',30,-328); qExample:SetWidth(W-60); qExample:SetWordWrap(true)
+local qExample=fontString(practice,13,C.sub,'CENTER'); qExample:SetSpacing(3); qExample:SetPoint('TOPLEFT',30,-328); qExample:SetWidth(W-60); qExample:SetWordWrap(true)
 local stats=fontString(practice,12,C.faint,'CENTER'); stats:SetPoint('TOPLEFT',20,-(H-34)); stats:SetWidth(W-40)
 local cardButtons,testButtons={},{}
 -- Next word: due words first (oldest due), else words with a low level more often.
@@ -2028,7 +357,7 @@ local function sides(p)
  return withArticle(a,from),withArticle(t,to),from,to,a,t
 end
 cardButtons.prev=button(practice,W/2-84,(H-80)-146,48,32,'<',function() practice.cursor=(practice.cursor-2)%#db.words+1; practice.shown=false; refresh() end)
-cardButtons.flip=button(practice,W/2-36,(H-80)-146,72,32,'',function() practice.shown=not practice.shown; refresh() end)
+cardButtons.flip=button(practice,W/2-95,(H-80)-140,190,30,'',function() practice.shown=not practice.shown; refresh() end)
 cardButtons.next=button(practice,W/2+36,(H-80)-146,48,32,'>',function() practice.cursor=practice.cursor%#db.words+1; practice.shown=false; refresh() end)
 cardButtons.no=button(practice,20,(H-80)-98,(W-50)/2,40,'Не помню',function() grade(practice.cursor,false); L.feedback(false,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; if practice.auto then L.autoNext() end; refresh() end)
 cardButtons.yes=button(practice,30+(W-50)/2,(H-80)-98,(W-50)/2,40,'Помню',function() grade(practice.cursor,true); L.feedback(true,qWord); practice.cursor=pickNext(practice.cursor) or 1; practice.shown=false; if practice.auto then L.autoNext() end; refresh() end)
@@ -2301,60 +630,12 @@ do
 end
 testButtons.next=button(practice,W/2-80,(H-80)-96,160,32,'Дальше',function() newQuestion(); input:SetText(''); refresh(); if practice.mode=='type' then input:SetFocus() end end)
 
--- Settings page: 3x2 selector grid + grouped toggles
-local function setting(x,y,w,h,fn,tip)
- local b=button(settings,x,y,w,h,'',fn); b.label:SetJustifyH('LEFT'); b.tip=tip
- return b
-end
+-- a setting changed: never translate a language into itself, then draw everything again
 local function change()
  if sourceLang()==db.target then db.target=db.target%3+1 end
  card:Hide(); mark:Hide()
  refresh()
 end
-do
- local h1=fontString(settings,13,C.sub,nil,true); h1:SetPoint('TOPLEFT',22,-100); h1:SetText('Языки и клавиша')
- local h3=fontString(settings,13,C.sub,nil,true); h3:SetPoint('TOPLEFT',22,-190); h3:SetText('Учёба')
- local h2=fontString(settings,13,C.sub,nil,true); h2:SetPoint('TOPLEFT',22,-284); h2:SetText('Подсказка и окна')
-end
-local sourceB=setting(20,118,(W-50)/2,28,function() db.source=(db.source+1)%4; change() end,'Язык текста, который переводится. "Как в игре" берёт язык клиента.')
-local targetB=setting(30+(W-50)/2,118,(W-50)/2,28,function() repeat db.target=db.target%3+1 until db.target~=sourceLang(); change() end,'Язык перевода на карточке.')
-local keyB=setting(20,152,(W-50)/2,28,function() db.key=db.key%3+1; change() end,'Держи (или нажми в режиме переключателя) и наводи курсор на текст.')
-local sizeB=setting(30+(W-50)/2,152,(W-50)/2,28,function() db.scale=({[85]=100,[100]=115,[115]=130,[130]=85})[db.scale] or 100; change() end,'Масштаб окна и карточки перевода.')
-settings.ipaB=setting(20,208,(W-50)/2,28,function() db.ipa=({ru='en',en='ipa',ipa='off',off='ru'})[db.ipa] or 'ru'; change() end,'Как показывать произношение: русскими буквами, латиницей (EN), IPA или выключить.')
-settings.autoB=setting(30+(W-50)/2,208,(W-50)/2,28,function() db.autoSave=({off='3', ['3']='1', ['1']='off'})[db.autoSave] or 'off'; change() end,'Автоматически добавлять просмотренные слова в словарь: выкл., после 3 просмотров или сразу.')
-settings.setupB=button(settings,W-170,94,150,22,'Пройти настройку',function() book:Hide(); L.onboarding() end); settings.setupB.kind='ghost'
-settings.setupB.label:SetFont(FONT_MEDIUM,11,''); settings.setupB.tip='Языки, клавиша, цель на день и окна — по шагам'
-settings.goalB=setting(20,242,(W-50)/2,28,function() db.goal=({[5]=10,[10]=20,[20]=30,[30]=0,[0]=5})[db.goal or 10] or 10; L.updateGoalRing(); change() end,'Сколько повторений в день. Кольцо вокруг значка у миникарты заполняется до цели.')
-settings.voiceB=setting(30+(W-50)/2,242,(W-50)/2,28,function() db.retention=({[.85]=.9,[.9]=.95,[.95]=.85})[db.retention or .9] or .9; change() end,'Сколько слов ты хочешь помнить. 90% — как в Anki по умолчанию; 95% — больше повторений, 85% — меньше.')
--- the voice test: a small speaker next to the group's title
-settings.voiceTest=button(settings,110,186,26,22,'',function() if L.canSpeak() then local src=sourceLang(); L.speak(({'Hello, adventurer!','Привет, путник!','Bonjour, aventurier !'})[src],src) end end)
-settings.voiceTest.kind='ghost'; settings.voiceTest.tip='Проверить голос (встроенная озвучка игры)'
-local toggles={}
-for i,opt in ipairs({{'pin','Закреплять подсказку, пока клавиша активна'},{'questWords','Предлагать слова из текста задания'},{'toggleKey','Переключатель клавиши (нажать вместо удержания)'},{'highlight','Подсвечивать переводимый текст'},{'word','Слова и фразы внутри текста'},{'everywhere','Искать текст во всех окнах (Polestar и др.)'},{'original','Показывать оригинал'},{'genderHint','Подсказка правила рода (-tion, -ment…)'},{'verbInfo','Спряжение глаголов на карточке'},{'variants','Другие значения'},{'examples','Примеры из игры'},{'save','Кнопка "+" и клавиша S на подсказке'}}) do
- local k=opt[1]
- local b=button(settings,20,302+(i-1)*23,W-40,21,'',function() db[k]=not db[k]; change() end)
- b.label:SetJustifyH('LEFT')
- b.caption=opt[2]
- b.label:SetPoint('RIGHT',-56,0)
- -- a small switch on the right: violet track when on, the knob slides across
- local sw=CreateFrame('Frame',nil,b); sw:SetSize(30,16); sw:SetPoint('RIGHT',-12,0)
- b.track=nineSlice(sw,'FillSmall.tga',32,8,0,'ARTWORK',1)
- local knob=CreateFrame('Frame',nil,sw); knob:SetSize(12,12)
- b.knob=nineSlice(knob,'FillSmall.tga',32,6,0,'OVERLAY',2)
- b.knobFrame=knob
- toggles[k]=b
- b.key=k; settings.toggleOrder=settings.toggleOrder or {}; settings.toggleOrder[#settings.toggleOrder+1]=b
-end
--- French-only switches are hidden from someone who does not learn French
-function L.layoutToggles()
- local y=302
- for _,b in ipairs(settings.toggleOrder) do
-  local show=not ((b.key=='genderHint' or b.key=='verbInfo') and practice.frShown==false)
-  b:SetShown(show)
-  if show then b:ClearAllPoints(); b:SetPoint('TOPLEFT',20,-y); y=y+23 end
- end
-end
-
 local function open(i)
  pageID=i
  if i==2 and practice.mode~='cards' and not practice.question then newQuestion() end
@@ -2377,12 +658,11 @@ local function iconize(b,name,only)
  paintButton(b)
 end
 L.iconize=iconize
-iconize(settings.voiceTest,'speak',true)
 iconize(closeB,'close',true)
 for i,name in ipairs({'book','practice','dialogs'}) do iconize(tabs[i],name) end
 iconize(modeCards,'cards'); iconize(modeTest,'choice'); iconize(modeType,'type'); iconize(modeGender,'gender'); iconize(practice.modeVerbs,'lang')
 iconize(dirB,'swap'); iconize(cardButtons.prev,'prev',true); iconize(cardButtons.next,'next',true)
-iconize(cardButtons.flip,'show'); iconize(cardButtons.no,'no'); cardButtons.yes.kind='good'; iconize(cardButtons.yes,'yes')
+cardButtons.flip.kind='ghost'; cardButtons.flip.label:SetFont(FONT_MEDIUM,12,''); iconize(cardButtons.flip,'show'); iconize(cardButtons.no,'no'); cardButtons.yes.kind='good'; iconize(cardButtons.yes,'yes')
 
 -- Switches: a dark track, a thumb that slides to the chosen segment
 local function segmented(parent,x,y,w,h,list)
@@ -2421,13 +701,11 @@ modeCards.tip='Карточки: вспомни перевод'; modeTest.tip='�
 for _,b in ipairs({modeAuto,modeCards,modeTest,modeType,modeCloze,modeGender,practice.modeVerbs}) do b.label:SetFont(FONT_MEDIUM,12,'') end
 -- Dictionary page: switch (my words / recent), search, filter, rows with level dots
 do
- list.kindSeg=segmented(list,20,104,W-40,32,{mineB,recentB})
- L.iconize(mineB,'book'); L.iconize(recentB,'repeat')
- local sb=CreateFrame('EditBox',nil,list); sb:SetAutoFocus(false); sb:SetPoint('TOPLEFT',20,-144); sb:SetSize(W-40-258,34)
- sb:SetFont(FONT,14,''); sb:SetTextInsets(34,12,0,0); sb:SetTextColor(C.text[1],C.text[2],C.text[3])
+ local sb=CreateFrame('EditBox',nil,list); sb:SetAutoFocus(false); sb:SetPoint('TOPLEFT',20,-104); sb:SetSize(104,34)
+ sb:SetFont(FONT,13,''); sb:SetTextInsets(32,8,0,0); sb:SetTextColor(C.text[1],C.text[2],C.text[3])
  sb.pill=nineSlice(sb,'FillSmall.tga',32,8,0,'BACKGROUND',-6); sb.ring=nineSlice(sb,'LineSmall.tga',32,8,0,'BORDER',-6)
  sb.icon=sb:CreateTexture(nil,'OVERLAY'); sb.icon:SetSize(15,15); sb.icon:SetPoint('LEFT',12,0); sb.icon:SetTexture(MEDIA..'Icons\\search.tga')
- sb.hint=fontString(sb,13,C.faint); sb.hint:SetPoint('LEFT',34,0); sb.hint:SetText('Найти слово')
+ sb.hint=fontString(sb,13,C.faint); sb.hint:SetPoint('LEFT',32,0); sb.hint:SetText('Найти')
  local function paintSearch()
   local focus=sb:HasFocus()
   sb.pill:color(.05,.06,.095,1); sb.ring:color(C.accent[1],C.accent[2],C.accent[3],focus and .8 or 0)
@@ -2441,16 +719,17 @@ do
  book:HookScript('OnHide',function() sb:ClearFocus() end)
  own[sb]=true; list.search=sb; paintSearch()
  list.filter='all'
- local function setFilter(f) list.filter=f; listPage=1; refresh() end
+ local function setFilter(f) list.filter=f; listMode=f=='recent' and 'recent' or 'mine'; listPage=1; refresh() end
  local fAll=button(list,0,0,10,10,'Все',function() setFilter('all') end)
  local fDue=button(list,0,0,10,10,'Учить',function() setFilter('due') end); fDue.tip='Ждут повторения'
  local fDone=button(list,0,0,10,10,'Выучено',function() setFilter('done') end); fDone.tip='Слова на 5-м уровне'
- for _,b in ipairs({fAll,fDue,fDone}) do b.label:SetFont(FONT_MEDIUM,12,'') end
- list.filterSeg=segmented(list,W-20-250,144,250,34,{fAll,fDue,fDone})
- list.fButtons={all=fAll,due=fDue,done=fDone}
+ local fRecent=button(list,0,0,10,10,'Недавние',function() setFilter('recent') end); fRecent.tip='Слова, которые ты смотрел в игре. Клик добавляет в словарь'
+ for _,b in ipairs({fAll,fDue,fDone,fRecent}) do b.label:SetPoint('LEFT',3,0); b.label:SetPoint('RIGHT',-3,0); b.label:SetFont(FONT_MEDIUM,12,'') end
+ list.filterSeg=segmented(list,130,104,W-150,34,{fAll,fDue,fDone,fRecent})
+ list.fButtons={all=fAll,due=fDue,done=fDone,recent=fRecent}
  listInfo:ClearAllPoints(); listInfo:SetPoint('TOPLEFT',20,-260); listInfo:SetJustifyH('CENTER')
  for i,b in ipairs(listRows) do
-  b:ClearAllPoints(); b:SetPoint('TOPLEFT',20,-(188+(i-1)*38))
+  b:ClearAllPoints(); b:SetPoint('TOPLEFT',20,-(148+(i-1)*38))
   b.right:ClearAllPoints(); b.right:SetPoint('RIGHT',-64,0)
   b.dots={}
   for k=1,5 do
@@ -2459,14 +738,28 @@ do
   end
  end
 end
+-- deleting is one right click, so it can be taken back for a while
+list.undo=button(list,150,H-48,200,28,'',function() L.undoDelete() end); list.undo.kind='ghost'; list.undo.label:SetFont(FONT_MEDIUM,12,''); L.iconize(list.undo,'repeat'); list.undo:Hide(); list.deleted=false
+-- words are found by their place in the list: after a change nothing may point at an old place
+local function forgetPlaces()
+ practice.question=nil; practice.forceId=nil; practice.shown=false; practice.cursor=pickNext() or 1
+ if L.mini then L.mini.q=nil; L.mini.tq=nil; L.mini.autoFor=nil; L.mini.shown=false; L.mini.cursor=pickNext() end
+ L.statusVer=(L.statusVer or 0)+1
+end
+function L.deleteWord(i)
+ local w=table.remove(db.words,i); if not w then return end
+ local u={w=w,i=i}; list.deleted=u; forgetPlaces(); refresh()
+ C_Timer.After(10,function() if list.deleted==u then list.deleted=false; if book:IsShown() then refresh() end end end)
+end
+function L.undoDelete()
+ local u=list.deleted; if not u then return end
+ list.deleted=false; table.insert(db.words,math.min(u.i,#db.words+1),u.w); forgetPlaces(); refresh()
+end
 function L.drawList(n)
  local mine=listMode=='mine'
- mineB.label:SetText('Мои слова ('..n..')'); recentB.label:SetText('Недавние ('..#db.recent..')')
- setOn(mineB,mine); setOn(recentB,not mine)
  for f,b in pairs(list.fButtons) do setOn(b,list.filter==f) end
- list.fButtons.done.label:SetText('Выучено '..L.learnedCount())
- list.filterSeg:SetShown(mine)
- list.search:SetWidth(mine and (W-40-258) or (W-40))
+ local function count(b,t,k) b.label:SetText(k>0 and (t..' '..k) or t) end
+ count(list.fButtons.all,'Все',n); count(list.fButtons.due,'Учить',dueCount()); count(list.fButtons.done,'Выучено',L.learnedCount()); count(list.fButtons.recent,'Недавние',#db.recent)
  local qt=list.search:GetText(); if type(qt)~='string' then qt='' end
  local q=fold(qt)
  local now=time()
@@ -2511,7 +804,9 @@ function L.drawList(n)
    end
   end
  end
- pageText:SetText(pagesN>1 and (listPage..' / '..pagesN) or '')
+ list.undo:SetShown(list.deleted and true or false)
+ if list.deleted then list.undo.label:SetText('Вернуть «'..(words(list.deleted.w) or '')..'»') end
+ pageText:SetText(pagesN>1 and not list.deleted and (listPage..' / '..pagesN) or '')
  prevPage:SetShown(listPage>1); nextPage:SetShown(listPage<pagesN)
  L.iconize(prevPage,'prev',true); L.iconize(nextPage,'next',true)
 end
@@ -2553,7 +848,7 @@ do -- the exercise is chosen from a menu ("Авто ▾"), so the card gets the 
  m:EnableMouse(true); m:Hide()
  for _,b in ipairs(all) do
   b:SetParent(m); b.leftAlign=true; b.kind=nil; b.label:SetWidth(80)
-  b.sub=b.sub or fontString(b,10,C.faint,'RIGHT'); b.sub:SetPoint('RIGHT',-10,0); b.sub:SetText(subs[b])
+  b.sub=b.sub or fontString(b,11,C.sub,'RIGHT'); b.sub:SetPoint('RIGHT',-10,0); b.sub:SetText(subs[b])
   b:HookScript('OnClick',function() m:Hide() end)
  end
  local vis=all
@@ -2596,15 +891,17 @@ function L.frModes()
  setOn(practice.modeCloze,practice.mode=='cloze' and not practice.auto)
 end
 function L.layoutPractice(mode,n)
- if mode~='cloze' then qContext:SetFont(FONT,13,''); qContext:SetTextColor(C.sub[1],C.sub[2],C.sub[3]) end
- practice.speakB:SetShown(n>0 and mode~='gender' and L.canSpeak())
+ if mode~='cloze' then qContext:SetFont(FONT,14,''); qContext:SetTextColor(C.sub[1],C.sub[2],C.sub[3]) end
+ -- in a gap exercise the sentence is read with the missing word in it: only after the answer
+ local q0=practice.question
+ practice.speakB:SetShown(n>0 and mode~='gender' and L.canSpeak() and not ((mode=='cloze' or mode=='verbs') and not (q0 and q0.answered)))
  input:ClearAllPoints(); input:SetPoint('TOPLEFT',40,-((H-80)-150)); L.paintInput()
  -- the question block is centred in the free space above the controls
  do
   local PH=H-80
   local bottom=({cards=PH-152,test=PH-212,verbs=PH-212,cloze=PH-212,gender=PH-106,type=PH-154})[mode] or PH-152
   local top=146
-  local items={{qWord,0},{practice.ipa,4},{qInfo,6},{qContext,10},{qAnswer,12},{qExample,8}}
+  local items={{qWord,0},{practice.ipa,4},{qAnswer,12},{qInfo,6},{qContext,12},{qExample,10}}
   local total,first=0,true
   for _,it in ipairs(items) do
    local t=it[1]:GetText(); it.on=t~=nil and t~=''
@@ -2619,16 +916,16 @@ function L.layoutPractice(mode,n)
    if it.on then
     if not first then y=y+it[2] end
     local fs=it[1]; fs:ClearAllPoints(); fs:SetPoint('TOPLEFT',(fs==qContext or fs==qExample) and 30 or 20,-y)
-    if fs==qWord then
+    if fs==qWord or (first and mode=='cloze') then
      -- the speaker sits right after the word, like in the mini window
-     local sw=qWord:GetStringWidth(); local half=math.min((type(sw)=='number' and sw or 0)/2,(W-40)/2-40)
+     local sw=fs:GetStringWidth(); local half=math.min((type(sw)=='number' and sw or 0)/2,(W-40)/2-40)
      practice.speakB:ClearAllPoints(); practice.speakB:SetPoint('LEFT',practice,'TOPLEFT',W/2+half+6,-(y+it.h/2))
     end
     y=y+it.h; first=false
    end
   end
  end
- -- dots: today's words, green once reviewed (French drills: this session's answers)
+ -- dots: today's words, green once reviewed, red if the last answer was a miss (French drills: this session's answers)
  do
   local list,doneN={},0
   if mode=='gender' or mode=='verbs' then
@@ -2638,7 +935,7 @@ function L.layoutPractice(mode,n)
    local todo={}
    for i,w in ipairs(db.words) do
     local cur=(mode=='cards' and i==practice.cursor) or (practice.question and practice.question.id==i) or false
-    if w.seen==d then list[#list+1]={state='done',current=cur}; doneN=doneN+1
+    if w.seen==d then list[#list+1]={state=w.missed==d and 'bad' or 'done',current=cur}; doneN=doneN+1
     elseif (w.due or 0)<=now then todo[#todo+1]={state='todo',current=cur} end
    end
    for _,t in ipairs(todo) do list[#list+1]=t end
@@ -2899,7 +1196,7 @@ mini.word:SetShadowColor(0,0,0,.85); mini.word:SetShadowOffset(1,-1)
 -- the speaker sits right after the word
 local miniSpeak=button(mini,0,0,20,20,'',function()
  local p=mini.cursor and db.words[mini.cursor]
- if p then local _,_,from,_,a=sides(p); L.speak(a,from) end
+ if p then local _,_,from,_,a=sides(p); L.speakClick(a,from) end
 end)
 iconize(miniSpeak,'speak',true); miniSpeak.tip='Произнести'; miniSpeak.kind='ghost'
 mini.hint=fontString(mini,13,C.sub,'CENTER'); mini.hint:SetPoint('TOPLEFT',14,-62); mini.hint:SetPoint('TOPRIGHT',-14,-62); mini.hint:SetWordWrap(false)
@@ -3507,7 +1804,7 @@ driver:SetScript('OnUpdate',function(_,el)
     local x=f.x+math.sin(clock*.8+f.ph)*f.sway
     f.tex:SetPoint('CENTER',h,'TOPLEFT',x,-f.y)
     -- brighter in the banner, melting towards the bottom of the window
-    f.tex:SetAlpha(f.a*math.max(0,1-f.y/ht)^.7)
+    f.tex:SetAlpha(f.a*math.max(0,1-f.y/ht)^2)
     if f.spin~=0 then f.rot=f.rot+f.spin*el; f.tex:SetRotation(f.rot) end
    end
   end
@@ -3524,9 +1821,11 @@ function L.applySnow()
   L.toast.show('С Рождеством и Новым годом!','Снег в книге до 15 января. /wl snow — выключить.','sparkles')
  end
 end
-function L.toggleSnow()
+L.snowing=snowOn
+function L.toggleSnow(quiet)
  db.snow=not snowOn()
  L.applySnow()
+ if quiet then return end
  DEFAULT_CHAT_FRAME:AddMessage('|cff94bcffWordLens:|r снег '..(db.snow and 'включён' or 'выключен'))
 end
 L.season=season
@@ -3618,17 +1917,15 @@ end
 
 refresh=function()
  skinPanel(book); skinPanel(card)
- book:SetHeight(pageID==2 and H-80 or H)
  if L.mini:IsShown() then L.skinMini(); L.refreshMini() end
  setOn(L.pinB,L.mini:IsShown())
  for _,b in ipairs(buttons) do paintButton(b) end
  for i,p in ipairs(pages) do p:SetShown(i==pageID); setOn(tabs[i],i==pageID) end
  local n=#db.words
  local due=dueCount()
- sub:SetText(L.headerLine(langs[sourceLang()],langs[db.target]))
  L.updateGoalRing(); L.updateGoalBar()
  setOn(tabs[2],pageID==2); tabs[2].label:SetText(due>0 and ('Практика ('..due..')') or 'Практика')
- tabs[3].label:SetText(#db.npcLog>0 and ('Диалоги ('..#db.npcLog..')') or 'Диалоги')
+ tabs[3].tip='Реплики NPC и тексты заданий. Зажми '..keyNames[db.key]..' и наведи на слово'; tabs[3].label:SetText(#db.npcLog>0 and ('Диалоги ('..#db.npcLog..')') or 'Диалоги')
  L.drawList(n)
  L.frModes()
  local mode=practice.mode
@@ -3719,7 +2016,7 @@ refresh=function()
    qExample:SetText((g and (g..'\n') or '')..(src and (src..'\n'..(tr or '')) or ''))
   end
   cardButtons.flip.label:SetText(practice.shown and 'Скрыть' or 'Показать перевод')
-  L.iconize(cardButtons.flip,practice.shown and 'hide' or 'show',true); cardButtons.flip.tip=practice.shown and 'Скрыть перевод' or 'Показать перевод'
+  L.iconize(cardButtons.flip,practice.shown and 'hide' or 'show')
  else
   local q=practice.question
   if not q or not db.words[q.id] then newQuestion(); q=practice.question end
@@ -3755,27 +2052,15 @@ refresh=function()
   local log=db.npcLog or {}
   L.layoutDialogs(log)
  end
- -- settings
- sourceB.label:SetText('С:  '..(db.source==0 and ('как в игре ('..langs[locale]..')') or langNames[db.source]))
- targetB.label:SetText('На:  '..langNames[db.target])
- keyB.label:SetText('Клавиша:  '..keyNames[db.key])
- sizeB.label:SetText('Размер:  '..db.scale..'%')
- pages[4].ipaB.label:SetText('Транскр.:  '..(({ru='русскими',en='латиницей',ipa='IPA',off='выкл.'})[db.ipa] or 'русскими'))
- pages[4].autoB.label:SetText('Автосохр.:  '..(({off='выкл.', ['3']='после 3×', ['1']='сразу'})[db.autoSave] or 'выкл.'))
- pages[4].goalB.label:SetText('Цель:  '..((db.goal or 10)>0 and ((db.goal or 10)..' в день') or 'выкл.'))
- pages[4].voiceB.label:SetText('Помнить:  '..math.floor((db.retention or .9)*100+.5)..'%')
- pages[4].voiceTest:SetShown(L.canSpeak())
- L.layoutToggles()
- for k,b in pairs(toggles) do
-  local on=db[k]
-  b.label:SetText(b.caption); b.label:SetTextColor(C.text[1],C.text[2],C.text[3])
-  if on then b.track:color(C.accent[1],C.accent[2],C.accent[3],1) else b.track:color(.30,.29,.28,1) end
-  b.knob:color(on and 1 or .78,on and 1 or .76,on and 1 or .74,1)
-  b.knobFrame:ClearAllPoints(); b.knobFrame:SetPoint(on and 'RIGHT' or 'LEFT',on and -2 or 2,0)
- end
+ L.drawSettings()
+ -- as tall as its content; the top edge stays, so the tabs never jump
+ book:SetHeight(pageID==2 and H-80 or pageID==4 and L.settingsHeight or H)
  local scale=db.scale/100
  book:SetScale(scale); card:SetScale(scale)
 end
+-- what Settings.lua builds its page from
+L.ui={C=C,W=W,button=button,fontString=fontString,nineSlice=nineSlice,segmented=L.segmented,setOn=setOn,settingsPage=settings,
+ refresh=function() refresh() end,change=change}
 L.refresh=refresh
 -- set every button label again: text first drawn before its font loaded comes back
 function L.retext()
@@ -3808,7 +2093,7 @@ local function saveActive()
  if not active then return end
  local _,new=save(active)
  paintMark(true); L.showGreens()
- star.label:SetText('ok')
+ L.paintStar(true)
  hint:SetText(new and '|cff3ddc80Добавлено в словарь|r' or 'Уже в словаре')
  refresh()
 end
@@ -4560,10 +2845,10 @@ function L.layoutDialogs(log)
  local dlg=L.dlg
  if dlg.logN~=#log then dlg.logN=#log; dlg.starts={1}; dlg.page=1 end
  dlg.page=math.max(1,math.min(dlg.page or 1,#dlg.starts))
- dlg.info:SetText(#log==0 and 'Здесь появятся реплики NPC и тексты квестов.' or ('Наведи с '..keyNames[db.key]..' на слово, чтобы перевести'))
+ dlg.info:SetText(#log==0 and ('Здесь появятся реплики NPC и тексты заданий.\nЗажми '..keyNames[db.key]..' и наведи на слово, чтобы перевести.') or '')
  dlg.clearB:SetShown(#log>0)
  local first=dlg.starts[dlg.page] or 1
- local y,bottom,k=134,H-64,0
+ local y,bottom,k=106,H-60,0
  for i=1,8 do
   local item=log[first+i-1]
   local cf,fs,sp=dlg.cards[i],dlg.rows[i],dlg.speakers[i]
@@ -4584,16 +2869,6 @@ function L.layoutDialogs(log)
  dlg.pageText:SetText(#log>0 and (first..'–'..(first+k-1)..' из '..#log) or '')
  dlg.prevB:SetShown(dlg.page>1); dlg.nextB:SetShown(nextFirst<=#log)
 end
-function L.headerLine(from,to)
- local done,goal=L.goalProgress()
- local hi=done>=goal and goal>0 and '3ddc80' or 'cfe0ff'
- local g=goal>0 and ('|cff'..hi..done..' / '..goal..'|r сегодня') or ('|cffcfe0ff'..done..'|r сегодня')
- local parts={from..' → '..to,g}
- if (db.stats.streak or 0)>1 then parts[#parts+1]='серия '..db.stats.streak..' дн.' end
- parts[#parts+1]='ур. '..L.level()..', '..(db.xp or 0)..' XP'
- if #db.words>0 then parts[#parts+1]='выучено '..L.learnedCount()..' / '..#db.words end
- return table.concat(parts,'  ·  ')
-end
 function L.goalCheck()
  local done,goal=L.goalProgress()
  if goal>0 and done>=goal and db.goalDone~=today() then
@@ -4606,45 +2881,16 @@ function L.goalCheck()
  L.updateGoalRing()
 end
 
--- The voice: the game's text-to-speech, if this client has it
-local VOICE_HINTS={{'english','en-','en_','samantha','alex','daniel','karen','moira','david','zira','mark','fred','ava','zoe','evan','tom','allison','susan','serena','jamie','oliver','kate','nathan','joelle','noelle'},
- {'russian','ru-','ru_','milena','yuri','irina','pavel','katya'},{'french','fr-','fr_','thomas','amélie','amelie','audrey','aurélie','aurelie','hortense','paul','marie'}}
-function L.canSpeak()
- if not (C_VoiceChat and C_VoiceChat.SpeakText and C_VoiceChat.GetTtsVoices) then return false end
- local ok,v=pcall(C_VoiceChat.GetTtsVoices)
- return ok and type(v)=='table' and #v>0
-end
-function L.speak(text,lang)
- if not text or text=='' or not L.canSpeak() then return end
- text=text:gsub('|c%x%x%x%x%x%x%x%x',''):gsub('|r','')
- local voices=C_VoiceChat.GetTtsVoices()
- -- the player's own voice choice (Options) unless a voice for the language is found
- local own=C_TTSSettings and C_TTSSettings.GetVoiceOptionID and select(2,pcall(C_TTSSettings.GetVoiceOptionID,0))
- -- the best voice for the language: a Premium or Enhanced (neural) one if installed,
- -- else any voice for the language, else the player's own choice in the game's options
- local best,bestScore
- for _,v in ipairs(voices) do
-  local name=fold(v.name or '')
-  local score=(v.voiceID==own) and 1 or 0
-  for _,h in ipairs(VOICE_HINTS[lang] or {}) do if name:find(h,1,true) then score=score+10 break end end
-  if name:find('premium',1,true) then score=score+5 elseif name:find('enhanced',1,true) or name:find('natural',1,true) or name:find('neural',1,true) then score=score+3 end
-  if not best or score>bestScore then best,bestScore=v,score end
- end
- local voice=best or voices[1]
- -- current clients: SpeakText(voiceID, text, rate, volume [, overlap])
- if type(TextToSpeech_Speak)=='function' then pcall(TextToSpeech_Speak,text,voice) return end
- pcall(C_VoiceChat.SpeakText,voice.voiceID,text,0,100)
-end
 -- the speaker on the practice page: says the asked word (or the whole sentence in the cloze)
 local speakB=button(practice,20,146,32,24,'',function()
  local q=practice.question
  if practice.mode=='cloze' and q and q.cloze and not q.empty then
-  L.speak(q.before..q.right..q.after,db.words[q.id] and db.words[q.id].from)
- elseif practice.mode=='verbs' and q and q.right then L.speak((q.pron or '')..q.right,3)
+  L.speakClick(q.before..q.right..q.after,db.words[q.id] and db.words[q.id].from)
+ elseif practice.mode=='verbs' and q and q.right then L.speakClick((q.pron or '')..q.right,3)
  else
   local i=(practice.mode=='cards') and practice.cursor or (q and q.id)
   local p=i and db.words[i]
-  if p then local _,_,from,_,a=sides(p); L.speak(a,from) end
+  if p then local _,_,from,_,a=sides(p); L.speakClick(a,from) end
  end
 end)
 L.iconize(speakB,'speak',true); speakB.tip='Произнести'
@@ -4655,7 +2901,7 @@ end
 local function layout()
  local p=active
  local v=split(p.row)
- local pad=14
+ local pad=16
  original:SetShown(db.original); star:SetShown(db.save)
  local baseText=withArticle(v[p.from],p.from,true)
  local srcWord=p.rawWord
@@ -4699,26 +2945,26 @@ local function layout()
  local metTag=w and (w.met or 0)>=2 and (' · встречал в игре '..w.met..'×') or ''
  if w then hint:SetText('В словаре · уровень '..(w.box or 1)..metTag)
  elseif seenN>=3 then hint:SetText('|cffffbd40Часто встречаешь ('..seenN..'×) — S, чтобы учить|r')
- else hint:SetText('S или "+" — в словарь'..seenTag) end
+ else hint:SetText('S или «+» — в словарь'..seenTag) end
  local cw=math.min(340,math.max(210,result:GetStringWidth()+2*pad+(db.save and 34 or 0),db.original and original:GetStringWidth()+2*pad+34 or 0,ph and phonetic:GetStringWidth()+2*pad+34 or 0))
  for _,t in ipairs(exLines) do if t:IsShown() then cw=math.max(cw,math.min(340,t:GetStringWidth()+2*pad)) end end
  card:SetWidth(cw)
- local y=10
+ local y=14
  local function place(t,gap)
   if not t:IsShown() then return end
   t:ClearAllPoints(); t:SetPoint('TOPLEFT',pad,-y); t:SetWidth(cw-2*pad-((t==original or t==result) and db.save and 30 or 0))
   y=y+t:GetStringHeight()+(gap or 4)
  end
- place(original,ph and p.from~=2 and 2 or 3)
- if p.from~=2 then place(phonetic,3) end
- place(result,ph and p.from==2 and 2 or 4)
- if p.from==2 then place(phonetic,4) end
- place(gram,4); place(alt,6)
- if exTitle:IsShown() then y=y+2; place(exTitle,2); for _,t in ipairs(exLines) do place(t,3) end end
- place(hint,0)
- card:SetHeight(y+10)
+ place(original,ph and p.from~=2 and 3 or 6)
+ if p.from~=2 then place(phonetic,6) end
+ place(result,ph and p.from==2 and 3 or 6)
+ if p.from==2 then place(phonetic,6) end
+ place(gram,5); place(alt,5)
+ if exTitle:IsShown() then y=y+7; place(exTitle,5); for _,t in ipairs(exLines) do place(t,5) end end
+ if hint:IsShown() then y=y+5; place(hint,0) end
+ card:SetHeight(y+13)
  star:ClearAllPoints(); star:SetPoint('TOPRIGHT',-8,-8)
- star.label:SetText(i and 'ok' or '+')
+ L.paintStar(i~=nil)
 end
 
 local elapsed,untilTime,shownAt=0,0,0
@@ -4891,7 +3137,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
  if db.toggleKey==nil then db.toggleKey=false end
  for _,k in ipairs({'original','genderHint','verbInfo','variants','save','word','highlight','examples','everywhere','pin','questWords'}) do if db[k]==nil then db[k]=true end end
  for _,w in ipairs(db.words) do w.box=w.box or 1; w.right=w.right or 0; w.wrong=w.wrong or 0; w.due=w.due or 0 end
- L.db=db
+ L.db=db; L.lang.bind(db); L.learn.bind(db)
  local mini=CreateFrame('Button','WordLensMiniButton',Minimap)
  mini:SetSize(30,30)
  mini:SetFrameLevel(Minimap:GetFrameLevel()+12)
@@ -4933,6 +3179,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
   GameTooltip:Show()
  end)
  mini:SetScript('OnLeave',function() GameTooltip:Hide() end)
+ if type(db.bookPos)=='table' and db.bookPos[1] then local b=db.bookPos; book:ClearAllPoints(); book:SetPoint(b[1],UIParent,b[2],b[3],b[4]) end
  change()
  SLASH_WORDLENS1='/wl'
  SLASH_WORDLENS2='/wordlens'
@@ -4944,6 +3191,7 @@ events:SetScript('OnEvent',function(_,ev,a1,a2)
   elseif msg=='mini' then L.toggleMini()
   elseif msg=='snow' then L.toggleSnow()
   elseif msg=='setup' then L.onboarding()
+  elseif msg=='voice' then L.voice.report()
   elseif msg=='debug' then
    db.debug=not db.debug
    DEFAULT_CHAT_FRAME:AddMessage('|cff94bcffWordLens:|r отладка '..(db.debug and 'включена: держи '..keyNames[db.key]..' над текстом, который не переводится' or 'выключена'))
