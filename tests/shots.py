@@ -86,6 +86,21 @@ def hover(s, text, word):
     return [f, s.L.card]
 
 
+def toast(s):
+    t = s.L.toast
+    t['show']('Заморозка сохранила серию', 'Вчера без повторений, но серия идёт: 12 дн. Осталось заморозок: 1', 'flame')
+    t.SetAlpha(t, 1)
+    return [t]
+
+
+def french(s, mode, answer=None):
+    s.L.db.source = 3; s.L.practice.auto = False
+    r = book(s, 2, mode)
+    if answer:
+        s.L.answer(s.L.practice.question.right); s.run(.2)
+    return r
+
+
 SHOTS = {
     'hover': lambda s: hover(s, 'Bring the treasure to the lake before nightfall.', 'treasure'),
     'dict': lambda s: book(s, 1),
@@ -104,12 +119,21 @@ SHOTS = {
     'onboarding': lambda s: (s.L.onboarding(), s.run(.3), [s.L.onbPanel])[2],
     'flight': lambda s: (setattr(s.sim, 'taxi', True), s.event('PLAYER_CONTROL_LOST'), s.run(2), [s.L.flight])[3],
     'quest': lambda s: (s.L.showQuestWords('Collect the kelp fronds and bring them to the alchemist. Beware the murlocs near the shore, they guard their treasure.'), [s.L.questPanel])[1],
+    **{f'onboarding{i}': (lambda i: lambda s: (s.L.onboarding(), setattr(s.L.onbPanel, 'i', i), s.L.onbDraw(), s.run(.3), [s.L.onbPanel])[4])(i) for i in (2, 3, 4, 5)},
+    'toast': toast,
+    'mini-menu': lambda s: mini(s, 'auto', 'Lake', after=lambda L: L.miniMenu()) ,
+    'mini-wrong': lambda s: mini(s, 'test', 'Lake', after=lambda L: L.miniChoose('нет')),
+    'mini-open': lambda s: mini(s, 'cards', 'Lake', after=lambda L: (setattr(L.mini, 'shown', True), L.refreshMini())),
+    'mini-typed': lambda s: mini(s, 'type', 'Lake', after=lambda L: L.miniType('река')),
     'mini-cards': lambda s: mini(s, 'cards'),
     'mini-choice': lambda s: mini(s, 'test', 'Lake'),
     'mini-type': lambda s: mini(s, 'type'),
     'mini-radio': lambda s: mini(s, 'radio', after=lambda L: L.radioStart()),
     'mini-dict': lambda s: mini(s, 'dict'),
 }
+
+SHOTS['fr-gender'] = lambda s: french(s, 'gender', True)
+SHOTS['fr-verbs'] = lambda s: french(s, 'verbs')
 
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'

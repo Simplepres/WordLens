@@ -96,6 +96,47 @@ def main():
     L.undoDelete(); check(len(db.words) == n and db.words[i].row == row, 'undo: the word is back in its place')
     L.deleteWord(i); s.run(11); L.undoDelete(); check(len(db.words) == n - 1, 'undo: only for a while')
 
+    # words in a wrapped quest text, whatever the client says about its font -------------------
+    T = ('Just recently, a large bank of nomadic ogres arrived in Dustwallow Marsh. I have a feeling they are up to no good.\n\n'
+         'Go to their camp and see what they are planning. Bring back anything you find near the lake before nightfall.')
+    make_text = s.lua.eval('''function(t) local f=CreateFrame('Frame',nil,UIParent); f:SetSize(280,300); f:SetPoint('CENTER',0,0)
+      local x=f:CreateFontString(nil,'ARTWORK'); x:SetFont('',13,''); x:SetJustifyH('LEFT'); x:SetPoint('TOPLEFT',10,-10); x:SetWidth(260); x:SetText(t); f.x=x
+      GetMouseFoci=function() return {f} end return f end''')
+    f = make_text(T); x = f['x']; l, b, w, h = s.sim.rect(x)
+    s.L.book.Hide(s.L.book); s.sim.alt = True
+
+    def words_found():
+        got = set()
+        for py in range(6, int(h), 13):
+            for px in range(6, int(w), 12):
+                s.sim.mouse[1] = l + px; s.sim.mouse[2] = b + h - py; s.run(.5)
+                if s.L.card.IsShown(s.L.card) and s.L.lastWord:
+                    got.add(s.L.lastWord)
+        return got
+    full = words_found()
+    check({'recently', 'bank', 'camp', 'lake', 'nightfall'} <= full, f'hover: words of a quest text {sorted(full)[:8]}')
+    x['_nofile'] = True
+    x['_fobj'] = s.lua.eval("{_font={'',13,''}}")
+    check(words_found() == full, 'hover: the same words when the client names no font file')
+    x['_fobj'] = None; x['_font'][2] = 15  # the font cannot be copied at all: the client's own letter search
+    l, b, w, h = s.sim.rect(x)
+    s.lua.execute("WL_real=UIParent.SetFont")
+    got = words_found(); check({'recently', 'camp', 'nightfall'} <= got, f'hover: found through the client {sorted(got)[:8]}')
+    # an error in the window under the mouse does not stop the search
+    x['_nofile'] = None; x['_font'][2] = 13; l, b, w, h = s.sim.rect(x)
+    s.lua.execute("GetMouseFoci=function() return {{GetRegions=function() error('forbidden') end}} end")
+    check(words_found() == full, 'hover: a failing window does not hide the texts on screen')
+    check('forbidden' in (s.L.scanError or ''), 'hover: the error is kept for /wl debug')
+    s.L.db.debug = True; s.sim.mouse[1] = l + 255; s.run(3); check(any('ошибка поиска' in m for m in s.sim.chat.values()), '/wl debug says the error')
+    s.sim.alt = False; f.Hide(f); s.run(.3)
+
+    # onboarding: the sentence of the last step can be pointed at
+    s.L.onboarding(); s.L.onbPanel.i = 5; s.L.onbDraw(); d = s.L.onbPanel.demo; l, b, w, h = s.sim.rect(d)
+    s.lua.execute("GetMouseFoci=function() return {} end"); s.sim.alt = True
+    s.sim.mouse[1] = l + 85; s.sim.mouse[2] = b + h - 8; s.run(.5)
+    check(s.L.card.IsShown(s.L.card) and s.L.lastWord == 'candle', f'onboarding: try a word ({s.L.lastWord})')
+    s.sim.alt = False; s.L.onbPanel.Hide(s.L.onbPanel); s.run(.3)
+
     # one click, one answer; the next word comes by itself
     shots.book(s, 2, 'test', 'Lake'); q = L.practice.question
     L.answer(q.right); s.run(.3); check(L.practice.question.answered == q.right, 'choice: the answer is shown'); s.run(1)

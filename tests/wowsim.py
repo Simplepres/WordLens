@@ -175,8 +175,14 @@ function M:CreateMaskTexture() local t = region(self, 'Mask'); return t end
 function CreateColor(r, g, b, a) return {r = r, g = g, b = b, a = a or 1, GetRGBA = function(s) return s.r, s.g, s.b, s.a end} end
 -- text
 function M:SetFont(f, s, fl) assert(type(f) == 'string' and type(s) == 'number', 'SetFont'); self._font = {f, s, fl}; return true end
-function M:GetFont() if self._font then return self._font[1], self._font[2], self._font[3] or '' end end
-function M:SetFontObject() self._font = self._font or {'', 12, ''} end
+function M:GetFont() if self._nofile then return nil, self._font[2], '' end if self._font then return self._font[1], self._font[2], self._font[3] or '' end end
+function M:SetFontObject(o) self._fobj = o; self._font = o and o._font and {unpack(o._font)} or self._font or {'', 12, ''} end
+function M:GetFontObject() return self._fobj end
+function M:SetTextScale(k) self._tsc = k end
+function M:FindCharacterIndexAtCoordinate(x, y)
+  local l, b, w, h = rect(self); local sc = scale(self); x, y = x * sc, y * sc
+  if x < l or x > l + w or y < b or y > b + h then return 1, false end
+  local i = SIM.letter(self, w / sc, (x - l) / sc, (b + h - y) / sc); return i, i ~= nil end
 function M:SetText(t) assert(self._font or self._kind == 'EditBox' or self._tip or self._kind == 'Button', 'SetText before SetFont'); self._text = t ~= nil and tostring(t) or ''
   if self._kind == 'EditBox' then fire(self, 'OnTextChanged', false) end end
 function M:SetFormattedText(f, ...) self:SetText(f:format(...)) end
@@ -319,6 +325,7 @@ class Sim:
         self.lua.eval('function(s) return assert(loadstring(s, "wowsim")) end')(LUA)(self.measure, w, h)
         self.g = self.lua.globals()
         self.sim = self.g.SIM
+        self.sim.letter = self.letter
         self.L = self.lua.table()
 
     def load(self):
@@ -415,6 +422,20 @@ class Sim:
                 k += ch; w += cw
             out.append((k, c))
         return out + [('…', None)], w + dots
+
+    def letter(self, o, width, x, y):
+        """1-based index of the letter at x, y (units from the top left), as the client finds it."""
+        ls, f = self.lines(o, width)
+        text = o['_text']; pos = 0; step = o['_font'][2] + (o['_sp'] or 0)
+        for n, (line, lw) in enumerate(ls):
+            s = ''.join(t for t, _ in line).rstrip()
+            pos = text.index(s, pos) if s else pos
+            if n == int(y // step):
+                for i in range(len(s)):
+                    if f.getlength(s[:i + 1]) / SS >= x:
+                        return pos + i + 1
+                return None
+            pos += len(s)
 
     def measure(self, o, width=None, unbounded=False):
         if not o['_text']:

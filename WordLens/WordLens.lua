@@ -103,6 +103,8 @@ local function paintButton(b)
  if fill then b.fill:color(fill[1],fill[2],fill[3],fill[4]) else b.fill:color(0,0,0,0) end
  b.edge:color(0,0,0,0)
  b.label:SetTextColor(c[1],c[2],c[3])
+ -- the small note on the right: readable on a lit row too
+ if b.sub and b.sub.SetTextColor then if b.on then b.sub:SetTextColor(.84,.89,1) else b.sub:SetTextColor(C.sub[1],C.sub[2],C.sub[3]) end end
  local ic=b.icon
  if ic then
   ic:SetVertexColor(c[1],c[2],c[3],(b.kind=='ghost' and not b.hover and not b.on) and .5 or (b.on and 1 or .85)); ic:ClearAllPoints()
@@ -277,7 +279,7 @@ end
 -- Dictionary page: my words / recent look-ups
 local PER=10
 local listRows,listPage,listMode={},1,'mine'
-local listInfo=fontString(list,12,C.sub); listInfo:SetPoint('TOPLEFT',20,-136); listInfo:SetWidth(W-40)
+local listInfo=fontString(list,13,C.sub); listInfo:SetPoint('TOPLEFT',20,-136); listInfo:SetWidth(W-40)
 for i=1,PER do
  local b=button(list,20,156+(i-1)*38,W-40,32,'',function(self,mouse)
   if not self.id then return end
@@ -985,10 +987,10 @@ local function shake(region)
 end
 -- Achievement toast: slides down from the top, trophy and sparkles, then leaves.
 local toast=panel(320,64); toast:SetFrameStrata('FULLSCREEN_DIALOG'); toast:SetPoint('TOP',UIParent,'TOP',0,-110); own[toast]=true
-toast.icon=toast:CreateTexture(nil,'OVERLAY'); toast.icon:SetSize(28,28); toast.icon:SetPoint('LEFT',18,0); toast.icon:SetTexture(ICONS..'trophy.tga')
+toast.icon=toast:CreateTexture(nil,'OVERLAY'); toast.icon:SetSize(28,28); toast.icon:SetPoint('LEFT',16,0); toast.icon:SetTexture(ICONS..'trophy.tga')
 toast.spark=toast:CreateTexture(nil,'OVERLAY'); toast.spark:SetSize(16,16); toast.spark:SetPoint('TOPLEFT',toast.icon,'TOPRIGHT',-6,6); toast.spark:SetTexture(ICONS..'sparkles.tga')
-toast.title=fontString(toast,14,C.text,nil,true); toast.title:SetPoint('TOPLEFT',58,-14); toast.title:SetWidth(246)
-toast.text=fontString(toast,12,C.sub); toast.text:SetPoint('TOPLEFT',58,-34); toast.text:SetWidth(246); toast.queue={}
+toast.title=fontString(toast,14,C.text,nil,true); toast.title:SetPoint('TOPLEFT',64,-14); toast.title:SetWidth(240)
+toast.text=fontString(toast,12,C.sub); toast.text:SetPoint('TOPLEFT',64,-34); toast.text:SetWidth(240); toast.text:SetSpacing(3); toast.queue={}
 toast.anim=toast:CreateAnimationGroup()
 do
  local inA=toast.anim:CreateAnimation('Alpha'); inA:SetFromAlpha(0); inA:SetToAlpha(1); inA:SetDuration(.25); inA:SetOrder(1)
@@ -1002,6 +1004,7 @@ end
 function toast.show(title,text,icon)
  if toast:IsShown() and toast.anim:IsPlaying() then toast.queue=toast.queue or {}; toast.queue[#toast.queue+1]={title,text,icon}; return end
  toast.title:SetText(title); toast.text:SetText(text or '')
+ local th=toast.text:GetStringHeight(); toast:SetHeight(34+(type(th)=='number' and math.max(14,th) or 14)+16)
  toast.icon:SetTexture(ICONS..(icon or 'trophy')..'.tga'); toast.icon:SetVertexColor(1,.84,.45)
  toast.spark:SetVertexColor(C.accentText[1],C.accentText[2],C.accentText[3])
  toast:SetAlpha(0); toast:Show(); toast.anim:Stop(); toast.anim:Play(); toast.sparkAnim:Play()
@@ -1136,18 +1139,18 @@ mini.fade:SetPoint('BOTTOMLEFT',mini.hero,'BOTTOMLEFT',0,0); mini.fade:SetPoint(
 mini.fade:SetVertexColor(C.panel[1],C.panel[2],C.panel[3],1)
 mini.mode=nil
 -- how to go over the words: a small menu on the mode's name
-local MODES={{'auto','Авто','auto','Сам по уровню слова'},{'cards','Карты','cards','Помнишь перевод?'},{'test','Выбор','choice','Один из четырёх'},
- {'type','Впиши','type','Напиши перевод'},{'radio','Радио','radio','Слушать по кругу'},{'dict','Словарь','book','Просто листай'}}
+local MODES={{'auto','Авто','auto','по уровню слова'},{'cards','Карты','cards','помнишь перевод?'},{'test','Выбор','choice','один из четырёх'},
+ {'type','Впиши','type','напиши сам'},{'radio','Радио','radio','слушать по кругу'},{'dict','Словарь','book','просто листай'}}
 local modeB=button(mini,8,9,100,22,'',function() L.miniMenu() end); modeB.kind='glass'; modeB.label:SetFont(FONT_MEDIUM,11,''); modeB.leftAlign=true
 modeB.chev=modeB:CreateTexture(nil,'OVERLAY'); modeB.chev:SetSize(9,9); modeB.chev:SetPoint('RIGHT',-7,0); modeB.chev:SetTexture(MEDIA..'Icons\\down.tga')
 modeB.tip='Как повторять'
-local menu=CreateFrame('Frame',nil,mini); menu:SetFrameStrata('DIALOG'); menu:SetSize(176,4+#MODES*26+4); menu:SetPoint('TOPLEFT',modeB,'BOTTOMLEFT',0,-4)
+local menu=CreateFrame('Frame',nil,mini); menu:SetFrameStrata('DIALOG'); menu:SetSize(206,4+#MODES*26+4); menu:SetPoint('TOPLEFT',modeB,'BOTTOMLEFT',0,-4)
 menu.fill=nineSlice(menu,'FillSmall.tga',32,8,0,'BACKGROUND',0); menu.shade=nineSlice(menu,'Shadow.tga',64,24,10,'BACKGROUND',-1)
 menu:EnableMouse(true); menu:Hide()
 menu.items={}
 local function setMiniMode(m) db.miniMode=m; mini.mode=m; mini.shown=false; mini.q=nil; mini.tq=nil; menu:Hide(); L.refreshMini(); if m=='radio' then L.radioStart() end end
 for i,md in ipairs(MODES) do
- local b=button(menu,4,4+(i-1)*26,168,24,md[2],function() setMiniMode(md[1]) end)
+ local b=button(menu,4,4+(i-1)*26,198,24,md[2],function() setMiniMode(md[1]) end)
  b.leftAlign=true; iconize(b,md[3]); b.label:SetFont(FONT_MEDIUM,12,''); b.label:SetWidth(70)
  b.sub=fontString(b,10,C.faint,'RIGHT'); b.sub:SetPoint('RIGHT',-8,0); b.sub:SetText(md[4])
  b.mode=md[1]; menu.items[i]=b
@@ -1729,7 +1732,7 @@ L.pinB=pinB
 local flight=panel(400,56); flight:SetFrameStrata('HIGH'); flight:SetPoint('TOP',UIParent,'TOP',0,-170); own[flight]=true
 flight.icon=flight:CreateTexture(nil,'OVERLAY'); flight.icon:SetSize(22,22); flight.icon:SetPoint('LEFT',16,0); flight.icon:SetTexture(ICONS..'plane.tga')
 flight.icon:SetVertexColor(C.accentText[1],C.accentText[2],C.accentText[3])
-flight.text=fontString(flight,12,C.sub); flight.text:SetPoint('LEFT',48,0); flight.text:SetWidth(110)
+flight.text=fontString(flight,12,C.sub); flight.text:SetPoint('LEFT',48,0); flight.text:SetWidth(114); flight.text:SetSpacing(3)
 local flightGo=button(flight,166,13,110,30,'Повторить',function()
  practice.inFlight=true; practice.flightReviews=0
  L.toggleMini(true); flight:Hide()
@@ -1761,7 +1764,7 @@ watcher:SetScript('OnEvent',function(_,event)
  end
  if #db.words==0 or db.flightPrompt==false then return end
  local due=dueCount()
- flight.text:SetText(due>0 and ('В полёте. К повторению: '..due) or 'В полёте. Повторим слова?')
+ flight.text:SetText(due>0 and ('В полёте\nК повторению: '..due) or 'В полёте\nПовторим слова?')
  if not mini:IsShown() then flight:Show(); skinPanel(flight) end
 end)
 L.flight=flight
@@ -1869,7 +1872,7 @@ local STEPS={
  {'Как переводить','Зажми клавишу и наведи курсор на любой текст: подсказку, задание, предмет. Слово подсветится, рядом появится перевод.',function()
   local o={}
   for i,k in ipairs(KEYS) do o[#o+1]={k[1],k[2],function() db.key=i; change() end,db.key==i,'type'} end
-  o[#o+1]={'Нажал — включено','без удержания: '..keyNames[db.key]..' включает и выключает',function() db.toggleKey=not db.toggleKey; change() end,db.toggleKey,'pin'}
+  o[#o+1]={'Нажал — включено','без удержания',function() db.toggleKey=not db.toggleKey; change() end,db.toggleKey,'pin'}
   return o
  end},
  {'Сколько в день?','Цель на день: кольцо вокруг значка у миникарты заполняется, а после цели каждый ответ даёт больше опыта.',function()
@@ -1887,8 +1890,13 @@ local STEPS={
    {'Снег зимой','15 декабря — 15 января',function() local on=(db.snow==nil and L.season()) or db.snow==true; db.snow=not on; L.applySnow() end,(db.snow==nil and L.season()) or db.snow==true,'sparkles'},
   }
  end},
- {'Готово!','Попробуй прямо сейчас: зажми %s и наведи на любое слово. S или «+» — добавить в словарь. За верные ответы — опыт и уровни, за 5-й уровень слова — «выучено».',function() return {} end},
+ {'Готово!','Попробуй прямо здесь. S или «+» добавит слово в словарь, а за верные ответы идут опыт и уровни.',function() return {} end},
 }
+-- the last step: a real sentence to point at, right in the window (scan() looks here too)
+ob.demoBox=CreateFrame('Frame',nil,ob); control(ob.demoBox); ob.demoBox:SetSize(OW-48,84); ob.demoBox:Hide(); own[ob.demoBox]=true
+ob.demoCap=fontString(ob.demoBox,11,C.accentText); ob.demoCap:SetPoint('TOPLEFT',16,-13)
+ob.demo=fontString(ob.demoBox,17,C.text); ob.demo:SetPoint('TOPLEFT',16,-33); ob.demo:SetWidth(OW-80); ob.demo:SetSpacing(4)
+local DEMO={'Bring the candle to the old lake before nightfall.','Принеси свечу к старому озеру до заката.','Apporte la bougie au vieux lac avant la nuit.'}
 function L.onbDraw()
  local st=STEPS[ob.i]
  ob.step:SetText('Шаг '..ob.i..' из 5')
@@ -1904,6 +1912,12 @@ function L.onbDraw()
    b.label:SetText(o[1]); b.sub:SetText(o[2]); b.pick=o[3]
    L.iconize(b,o[4] and 'yes' or o[5]); setOn(b,o[4] and true or false)
   end
+ end
+ ob.demoBox:SetShown(ob.i==5)
+ if ob.i==5 then
+  ob.demoBox.fill:color(C.raised[1],C.raised[2],C.raised[3],1); ob.demoBox.edge:color(1,1,1,.09)
+  ob.demoBox:ClearAllPoints(); ob.demoBox:SetPoint('TOPLEFT',24,-y)
+  ob.demoCap:SetText('Зажми '..keyNames[db.key]..' и наведи на слово'); ob.demo:SetText(DEMO[sourceLang()])
  end
  for i,t in ipairs(ob.dots) do local c=i==ob.i and C.accentText or (i<ob.i and C.good or {.28,.32,.42}); t:SetVertexColor(c[1],c[2],c[3]) end
  back:SetShown(ob.i>1)
@@ -2164,13 +2178,30 @@ local function trimTok(s,a,b)
  end
  return a,b
 end
+-- The ruler writes like this text. GetFont may give no file (a font family, or a font another
+-- addon has replaced): then the font object itself is taken over.
+function L.useFont(region)
+ local file,size,flags
+ if region.GetFont then file,size,flags=region:GetFont() end
+ local k=region.GetTextScale and region:GetTextScale() or 1
+ if type(k)~='number' or k<=0 then k=1 end
+ if ruler.SetTextScale then ruler:SetTextScale(1) end
+ if file and size and size>0 then
+  local ok,set=pcall(ruler.SetFont,ruler,file,size*k,flags or '')
+  if ok and set~=false then return true end
+ end
+ local obj=region.GetFontObject and region:GetFontObject()
+ if obj and pcall(ruler.SetFontObject,ruler,obj) then
+  if k~=1 and ruler.SetTextScale then ruler:SetTextScale(k) end
+  return true
+ end
+ ruler:SetFont(FONT,(size and size>0 and size or 12)*k,'')
+ return true
+end
 -- How the game laid out a font string: its lines (wrapped like the game does, spaces kept
 -- exactly: spell texts put two spaces after a full stop), the line pitch and each line's words.
 function L.textModel(region,text)
- local file,fontSize,flags=region:GetFont()
- if not file then return end
- if region.GetTextScale then fontSize=(fontSize or 12)*region:GetTextScale() end
- ruler:SetFont(file,fontSize or 12,flags or '')
+ L.useFont(region)
  local left,right,top,bottom=region:GetLeft(),region:GetRight(),region:GetTop(),region:GetBottom()
  if not (left and right and top and bottom) then return end
  local w=region:GetWidth()
@@ -2201,9 +2232,9 @@ function L.textModel(region,text)
   offset=offset+#paragraph+1
  end
  local spacing=region.GetSpacing and region:GetSpacing() or 0
- local m={lines=lines,starts=starts,top=top,left=left,w=w,spacing=spacing,font={file,fontSize or 12,flags or ''}}
+ local m={lines=lines,starts=starts,top=top,left=left,w=w,spacing=spacing}
  m.lineH=((top-bottom)+spacing)/#lines
- local align=region:GetJustifyH()
+ local align=region.GetJustifyH and region:GetJustifyH()
  function m.shift(i)
   local spare=w-width(lines[i])
   return align=='CENTER' and spare/2 or align=='RIGHT' and spare or 0
@@ -2297,10 +2328,20 @@ function L.greenRects(region,scale)
  end
  return out
 end
+-- The letter under the mouse, asked from the game itself (12.0+, Forever). Plain Latin text only:
+-- the text-area functions of this client can crash the game on multi-byte letters.
+function L.letterAt(region,raw,text,x,y)
+ if raw~=text or text:find('[\128-\255]') or not region.FindCharacterIndexAtCoordinate then return end
+ local ok,i,inside=pcall(region.FindCharacterIndexAtCoordinate,region,x,y)
+ if ok and inside and type(i)=='number' and not (issecretvalue and issecretvalue(i)) then return i end
+end
 local under
+-- an error in one text never stops the search; /wl debug shows it
 local function tryUnder(region)
  local ok,r,l,rect,ctx=pcall(under,region)
- if ok then if r then L.hitRegion=region end; return r,l,rect,ctx end
+ if not ok then L.scanError=tostring(r) return end
+ if r then L.hitRegion=region end
+ return r,l,rect,ctx
 end
 under=function(region)
  if not region or not region.GetText or not region:IsVisible() then return end
@@ -2326,10 +2367,28 @@ under=function(region)
  local shift=m.shift(index)
  local dx=x/scale-left-shift
  local toks=m.toks(index)
- if region.GetFont then ruler:SetFont(m.font[1],m.font[2],m.font[3]) end
  local hit
  for i,t in ipairs(toks) do
   if dx>=width(line:sub(1,t[1]-1)) and dx<=width(line:sub(1,t[2]-1)) then hit=i break end
+ end
+ local real=region.GetNumLines and region:GetNumLines()
+ if not hit or (type(real)=='number' and real>0 and real~=#lines) then
+  local at=L.letterAt(region,raw,text,x/scale,y/scale)
+  for k=1,at and #lines or 0 do
+   local p=at-starts[k]+1
+   if p>=1 and p<=#lines[k]+1 then
+    for i,t in ipairs(m.toks(k)) do
+     if p>=t[1] and p<=t[2] then
+      -- carry on in that line, moved so that this letter is under the mouse
+      line,toks,hit=lines[k],m.toks(k),i
+      starts[index]=starts[k]
+      dx=width(line:sub(1,p-1)); shift=x/scale-left-dx
+      break
+     end
+    end
+    break
+   end
+  end
  end
  if not hit then return row,lang,whole end
  -- Longest phrase first: up to 5 words around the hovered one ("Points de vie",
@@ -2556,7 +2615,21 @@ end
 
 -- /wl debug: when nothing is found, say what text is under the mouse and why (once a second).
 local explainedAt=0
+-- why the text under the mouse gave no word: an error, a layout that does not fit, or the word itself
+function L.whyNot(region,text,x,y)
+ L.scanError=nil
+ local r=tryUnder(region)
+ if L.scanError then return '|cffff5c66ошибка:|r '..L.scanError end
+ if r then return 'слово найдено, но поиск до него не дошёл' end
+ local ok,m=pcall(L.textModel,region,text)
+ if not ok or not m then return '|cffff5c66строки не разобраны:|r '..tostring(m) end
+ local sc=region:GetEffectiveScale()
+ local i=math.max(1,math.min(#m.lines,1+math.floor((m.top-y/sc)/m.lineH)))
+ local font=region.GetFont and region:GetFont()
+ return string.format('строка %d из %d (в игре %s): «%s»; шрифт %s',i,#m.lines,tostring(region.GetNumLines and region:GetNumLines()),(m.lines[i] or ''):sub(1,60),font and 'есть' or 'не назван')
+end
 explain=function()
+ local err=L.scanError
  if GetTime()-explainedAt<1.2 then return end
  explainedAt=GetTime()
  local out=DEFAULT_CHAT_FRAME
@@ -2578,38 +2651,16 @@ explain=function()
    if not okText then why='текст не читается'
    elseif not text or text=='' then why='пусто'
    elseif issecretvalue and issecretvalue(text) then why='текст скрыт игрой'
-   else why=plain(text):find('|',1,true) and 'необычная разметка' or 'нет в словаре' end
+   elseif plain(text):find('|',1,true) then why='необычная разметка'
+   else why=L.whyNot(region,plain(text),x,y) end
    out:AddMessage(string.format('  %s: "%s" — %s',pname,okText and tostring(text or ''):sub(1,50) or '?',why))
   end
  end
+ if err then out:AddMessage('  |cffff5c66ошибка поиска:|r '..err) end
  if n==0 then out:AddMessage('  текста под курсором нет (или окно защищено игрой)') end
 end
-local function scan()
- if pin:IsShown() then
-  for _,fs in ipairs(pinLines) do
-   if fs:IsShown() then
-    local r,l,rect,ctx=tryUnder(fs)
-    if r then return r,l,rect,ctx end
-   end
-  end
-  if pin:IsMouseOver() then return end -- over the pin, between words: nothing behind it
- end
- if book:IsShown() and pageID==3 and pages[3].rows then
-  for _,fs in ipairs(pages[3].rows) do
-   if fs:IsShown() then
-    local r,l,rect,ctx=tryUnder(fs)
-    if r then return r,l,rect,ctx end
-   end
-  end
- end
- for _,name in ipairs(TOOLTIPS) do
-  local r,l,rect,ctx=scanTooltip(name)
-  if r then return r,l,rect,ctx end
- end
- local foci=GetMouseFoci and GetMouseFoci()
- local f=type(foci)=='table' and foci[1] or GetMouseFocus and GetMouseFocus()
- if f and own[f] then return end
- local start=f
+-- the window under the mouse and its parents: their texts, then a button's own label
+local function scanFocus(f)
  for depth=1,3 do
   if not f or f==UIParent or f==WorldFrame then break end
   if f.GetRegions then
@@ -2629,6 +2680,38 @@ local function scan()
   end
   f=f:GetParent()
  end
+end
+local function scan()
+ if pin:IsShown() then
+  for _,fs in ipairs(pinLines) do
+   if fs:IsShown() then
+    local r,l,rect,ctx=tryUnder(fs)
+    if r then return r,l,rect,ctx end
+   end
+  end
+  if pin:IsMouseOver() then return end -- over the pin, between words: nothing behind it
+ end
+ if book:IsShown() and pageID==3 and pages[3].rows then
+  for _,fs in ipairs(pages[3].rows) do
+   if fs:IsShown() then
+    local r,l,rect,ctx=tryUnder(fs)
+    if r then return r,l,rect,ctx end
+   end
+  end
+ end
+ if L.onbPanel:IsShown() and L.onbPanel.i==5 then
+  local r,l,rect,ctx=tryUnder(L.onbPanel.demo)
+  if r then return r,l,rect,ctx end
+ end
+ for _,name in ipairs(TOOLTIPS) do
+  local r,l,rect,ctx=scanTooltip(name)
+  if r then return r,l,rect,ctx end
+ end
+ local foci=GetMouseFoci and GetMouseFoci()
+ local start=type(foci)=='table' and foci[1] or GetMouseFocus and GetMouseFocus()
+ if start and own[start] then return end
+ local ok,r,l,rect,ctx=pcall(scanFocus,start)
+ if not ok then L.scanError=tostring(r) elseif r then return r,l,rect,ctx end
  if db.everywhere then
   local r,l,rect,ctx=scanScreen()
   if r then return r,l,rect,ctx end
@@ -2998,7 +3081,9 @@ local function update(_,dt)
  elapsed=0
  -- On the card (to press "+") the card stays as it is.
  if card:IsShown() and card:IsMouseOver() then untilTime=GetTime()+.6 return end
+ L.scanError=nil
  local ok,row,from,rect,ctx=pcall(scan)
+ if not ok then L.scanError=tostring(row) end
  if not ok or not row then
   if db.debug then explain() end
   -- With a pinned tooltip the last word stays until another word is under the mouse,
