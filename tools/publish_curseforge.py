@@ -3,14 +3,13 @@
 
     python3 tools/publish_curseforge.py --dry      # only pack and show what would be sent
 
-Uploads when the version in WordLens.toc differs from the previous commit (or FORCE=true).
+Started by hand, once the version has been checked in the game.
 The changelog is the section of CHANGELOG.md for this version. The token comes from the
 environment (CF_API_TOKEN) and is never printed.
 """
 import json
 import os
 import re
-import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -56,10 +55,6 @@ def call(path, token, data=None, kind=None):
 def main():
     toc = (REPO / 'WordLens/WordLens.toc').read_text(encoding='utf-8')
     version, dry = field(toc, 'Version'), '--dry' in sys.argv
-    if not dry and os.environ.get('FORCE') != 'true':
-        old = subprocess.run(['git', 'show', 'HEAD^:WordLens/WordLens.toc'], cwd=REPO, capture_output=True, text=True).stdout
-        if old and field(old, 'Version') == version:
-            print(f'version {version} did not change, nothing to publish'); return
     # 16001 -> 1.60.1
     games = [f'{int(n) // 10000}.{int(n) // 100 % 100}.{int(n) % 100}' for n in field(toc, 'Interface').split(',')]
     notes, path = changelog(version), pack(version)
